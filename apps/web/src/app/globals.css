@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+:root {
+  --bg-page: #f8fafc;
+  --bg-card: #ffffff;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --accent: #2563eb;
+  --accent-soft: #eff6ff;
+  --border-subtle: #e2e8f0;
+}
+
+[data-theme="CHILD"] {
+  --bg-page: #fffbeb;
+  --bg-card: #ffffff;
+  --text-primary: #292524;
+  --text-secondary: #78716c;
+  --accent: #f97316;
+  --accent-soft: #ffedd5;
+  --border-subtle: #fed7aa;
+}
+
+@layer base {
+  body {
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+      "Microsoft YaHei", sans-serif;
+  }
+
+  button:not(:disabled),
+  a,
+  select {
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease,
+      color 150ms ease, box-shadow 150ms ease, transform 120ms ease,
+      filter 150ms ease;
+  }
+
+  button:not(:disabled):hover {
+    filter: brightness(0.96);
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.98);
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

@@ -1,0 +1,303 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccountRole {
+  USER
+  ADMIN
+}
+
+enum AgeBand {
+  EARLY_CHILDHOOD
+  CHILD
+  TEEN
+  YOUNG_ADULT
+  ADULT
+  SENIOR
+}
+
+enum UiTheme {
+  YOUTH
+  CHILD
+}
+
+enum GoalStatus {
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum NodeStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  NEEDS_REVIEW
+  MASTERED
+  SKIPPED
+}
+
+enum EdgeType {
+  PREREQUISITE
+  RELATED
+}
+
+enum SessionMode {
+  LEARN
+  QUICK_REVIEW
+}
+
+enum DampStage {
+  DIAGNOSE
+  ANCHOR
+  MASTER
+  PROVE
+  COMPLETED
+}
+
+enum SessionStatus {
+  ACTIVE
+  PAUSED
+  COMPLETED
+}
+
+enum TurnRole {
+  TUTOR
+  LEARNER
+  SYSTEM
+}
+
+enum EvidenceDimension {
+  CONCEPT
+  EXPLAIN
+  APPLY
+  TRANSFER
+}
+
+enum PacePreference {
+  CONCISE
+  BALANCED
+  DETAILED
+}
+
+enum FeedbackStyle {
+  ENCOURAGING
+  DIRECT
+  PLAYFUL
+}
+
+model Account {
+  id            String           @id @default(cuid())
+  email         String           @unique
+  passwordHash  String
+  role          AccountRole      @default(USER)
+  dailyLlmQuota Int              @default(200)
+  llmBaseUrl    String?
+  llmApiKey     String?
+  strongModel   String?
+  fastModel     String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  profiles      LearnerProfile[]
+  dailyUsages   DailyUsage[]
+}
+
+model LearnerProfile {
+  id        String   @id @default(cuid())
+  accountId String
+  name      String
+  avatar    String   @default("🎓")
+  ageBand   AgeBand  @default(YOUNG_ADULT)
+  uiTheme   UiTheme  @default(YOUTH)
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  account           Account              @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  goals             LearningGoal[]
+  sessions          ClassroomSession[]
+  events            LearningEvent[]
+  evidences         LearningEvidence[]
+  habitProfile      LearnerHabitProfile?
+
+  @@index([accountId])
+}
+
+model DailyUsage {
+  id           String   @id @default(cuid())
+  accountId    String
+  date         String   // YYYY-MM-DD
+  llmCalls     Int      @default(0)
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  updatedAt    DateTime @updatedAt
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, date])
+}
+
+model LearningGoal {
+  id                String     @id @default(cuid())
+  profileId         String
+  title             String
+  objective         String
+  targetLevel       String     @default("能够独立理解并应用核心概念")
+  diagnosticContext String?
+  status            GoalStatus @default(ACTIVE)
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  profile  LearnerProfile     @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  nodes    KnowledgeNode[]
+  edges    KnowledgeEdge[]
+  sessions ClassroomSession[]
+
+  @@index([profileId])
+}
+
+model KnowledgeNode {
+  id            String     @id @default(cuid())
+  goalId        String
+  parentNodeId  String?
+  title         String
+  summary       String
+  difficulty    Int        @default(1) // 1..5
+  orderIndex    Int        @default(0)
+  status        NodeStatus @default(NOT_STARTED)
+  masteryScore  Int        @default(0) // 0..100
+  confidence    Float      @default(0) // 0..1
+  reviewStage   Int        @default(0) // 0: +1d, 1: +3d, 2: +7d, 3: +14d
+  nextReviewAt  DateTime?
+  lastStudiedAt DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  goal          LearningGoal       @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  parentNode    KnowledgeNode?     @relation("NodeSubgraph", fields: [parentNodeId], references: [id], onDelete: SetNull)
+  childNodes    KnowledgeNode[]    @relation("NodeSubgraph")
+  outgoingEdges KnowledgeEdge[]    @relation("SourceNode")
+  incomingEdges KnowledgeEdge[]    @relation("TargetNode")
+  sessions      ClassroomSession[]
+  events        LearningEvent[]
+  evidences     LearningEvidence[]
+
+  @@index([goalId])
+  @@index([nextReviewAt])
+}
+
+model KnowledgeEdge {
+  id           String   @id @default(cuid())
+  goalId       String
+  sourceNodeId String
+  targetNodeId String
+  edgeType     EdgeType @default(PREREQUISITE)
+  label        String?
+
+  goal       LearningGoal  @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  sourceNode KnowledgeNode @relation("SourceNode", fields: [sourceNodeId], references: [id], onDelete: Cascade)
+  targetNode KnowledgeNode @relation("TargetNode", fields: [targetNodeId], references: [id], onDelete: Cascade)
+
+  @@unique([goalId, sourceNodeId, targetNodeId, edgeType])
+  @@index([goalId])
+}
+
+model ClassroomSession {
+  id                String        @id @default(cuid())
+  profileId         String
+  goalId            String
+  nodeId            String
+  mode              SessionMode   @default(LEARN)
+  dampStage         DampStage     @default(DIAGNOSE)
+  activeStrategy    String        @default("direct_explain")
+  turnCount         Int           @default(0)
+  consecutiveErrors Int           @default(0)
+  inBacktrack       Boolean       @default(false)
+  backtrackTopic    String?
+  summaryMarkdown   String?
+  status            SessionStatus @default(ACTIVE)
+  startedAt         DateTime      @default(now())
+  completedAt       DateTime?
+  updatedAt         DateTime      @updatedAt
+
+  profile   LearnerProfile     @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  goal      LearningGoal       @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  node      KnowledgeNode      @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  turns     ClassroomTurn[]
+  events    LearningEvent[]
+  evidences LearningEvidence[]
+
+  @@index([profileId, status])
+  @@index([nodeId])
+}
+
+model ClassroomTurn {
+  id           String    @id @default(cuid())
+  sessionId    String
+  turnIndex    Int
+  role         TurnRole
+  rawText      String?
+  blocksJson   Json?
+  strategyUsed String?
+  dampStage    DampStage?
+  createdAt    DateTime  @default(now())
+
+  session ClassroomSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, turnIndex])
+}
+
+model LearningEvent {
+  id          String   @id @default(cuid())
+  profileId   String
+  sessionId   String?
+  nodeId      String?
+  eventType   String
+  payloadJson Json
+  createdAt   DateTime @default(now())
+
+  profile LearnerProfile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  session ClassroomSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  node    KnowledgeNode?    @relation(fields: [nodeId], references: [id], onDelete: SetNull)
+
+  @@index([profileId, createdAt])
+  @@index([sessionId])
+}
+
+model LearningEvidence {
+  id               String            @id @default(cuid())
+  profileId        String
+  nodeId           String
+  sessionId        String?
+  dimension        EvidenceDimension
+  score            Int               // 0..100
+  confidence       Float             // 0..1
+  misconceptionTag String?
+  strategyUsed     String?
+  createdAt        DateTime          @default(now())
+
+  profile LearnerProfile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  node    KnowledgeNode     @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  session ClassroomSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([profileId, nodeId])
+}
+
+model LearnerHabitProfile {
+  id                      String         @id @default(cuid())
+  profileId               String         @unique
+  preferredStrategiesJson Json           @default("[]")
+  interestAnchorsJson     Json           @default("[]")
+  pacePreference          PacePreference @default(BALANCED)
+  feedbackStyle           FeedbackStyle  @default(ENCOURAGING)
+  commonPitfallsJson      Json           @default("[]")
+  summaryForUser          String         @default("刚开始学习，系统会在每次微课堂后逐步总结你的学习习性。")
+  userOverridesJson       Json           @default("{}")
+  updatedAt               DateTime       @updatedAt
+
+  profile LearnerProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+}

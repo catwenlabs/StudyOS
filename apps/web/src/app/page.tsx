@@ -1,0 +1,657 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type {
+  ActiveSessionSummaryDto,
+  AuthAccountDto,
+  LearnerProfileDto,
+  LearningGoalSummaryDto,
+  TodayReviewNodeDto,
+} from "@studyos/protocol";
+import {
+  api,
+  clearAuthSession,
+  getAccessToken,
+  getActiveProfileId,
+  setActiveProfileId,
+} from "@/lib/api";
+
+const STAGE_TEXT: Record<string, string> = {
+  DIAGNOSE: "摸底了解",
+  ANCHOR: "建立直觉",
+  MASTER: "深入互动",
+  PROVE: "实战检验",
+  COMPLETED: "已完成",
+};
+
+export default function HomePage() {
+  const router = useRouter();
+  const [account, setAccount] = useState<AuthAccountDto | null>(null);
+  const [profiles, setProfiles] = useState<LearnerProfileDto[]>([]);
+  const [activeProfile, setActiveProfile] = useState<LearnerProfileDto | null>(
+    null
+  );
+  const [goals, setGoals] = useState<LearningGoalSummaryDto[]>([]);
+  const [activeSessions, setActiveSessions] = useState<ActiveSessionSummaryDto[]>(
+    []
+  );
+  const [todayReviews, setTodayReviews] = useState<TodayReviewNodeDto[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const [newTitle, setNewTitle] = useState("");
+  const [newObjective, setNewObjective] = useState("");
+  const [creatingGoal, setCreatingGoal] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Pre-course lightweight diagnostic modal state (zero difficulty dropdowns)
+  const [diagOpen, setDiagOpen] = useState(false);
+  const [diagLoading, setDiagLoading] = useState(false);
+  const [diagHistory, setDiagHistory] = useState<
+    Array<{ role: "tutor" | "learner"; text: string }>
+  >([]);
+  const [diagChoices, setDiagChoices] = useState<string[]>([]);
+  const [diagInput, setDiagInput] = useState("");
+  const [diagStatusText, setDiagStatusText] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function init() {
+      if (!getAccessToken()) {
+        router.replace("/login");
+        return;
+      }
+      try {
+        const res = await api.me();
+        setAccount(res.account);
+        setProfiles(res.profiles);
+        const savedId = getActiveProfileId();
+        const found =
+          res.profiles.find((p) => p.id === savedId) ??
+          res.profiles.find((p) => p.isDefault) ??
+          res.profiles[0] ??
+          null;
+        if (found) {
+          setActiveProfile(found);
+          setActiveProfileId(found.id);
+          const [goalList, sessionList, reviewList] = await Promise.all([
+            api.listGoals(),
+            api.listActiveSessions(),
+            api.getTodayReviews(),
+          ]);
+          setGoals(goalList);
+          setActiveSessions(sessionList);
+          setTodayReviews(reviewList);
+        }
+      } catch {
+        clearAuthSession();
+        router.replace("/login");
+      } finally {
+        setLoading(false);
+      }
+    }
+    void init();
+  }, [router]);
+
+  async function createAndEnterCourse(diagnosticContext?: string) {
+    setCreatingGoal(true);
+    setDiagStatusText("正在根据你的基础定制专属课程并准备第 1 课...");
+    setError(null);
+    try {
+      const graph = await api.createGoal({
+        title: newTitle.trim(),
+        objective: newObjective.trim() || undefined,
+        diagnosticContext,
+      });
+      const firstNode = graph.nodes[0];
+      if (firstNode) {
+        const session = await api.createOrResumeClassroom({
+          nodeId: firstNode.id,
+          mode: "LEARN",
+          forceNew: false,
+        });
+        router.push(`/classroom/${session.id}`);
+      } else {
+        router.push(`/goals/${graph.goal.id}`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "创建课程失败");
+      setCreatingGoal(false);
+      setDiagStatusText(null);
+    }
+  }
+
+  async function onCreateGoal(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newTitle.trim()) return;
+    setError(null);
+    setDiagOpen(true);
+    setDiagHistory([]);
+    setDiagChoices([]);
+    setDiagInput("");
+    setDiagStatusText(null);
+    setDiagLoading(true);
+    try {
+      const res = await api.diagnoseCourse({
+        title: newTitle.trim(),
+        objective: newObjective.trim() || undefined,
+        history: [],
+      });
+      setDiagHistory([{ role: "tutor", text: res.tutorMessage }]);
+      setDiagChoices(res.quickChoices);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "启动课前摸底失败");
+      setDiagOpen(false);
+    } finally {
+      setDiagLoading(false);
+    }
+  }
+
+  async function submitDiagnosticReply(replyText: string) {
+    const trimmed = replyText.trim();
+    if (!trimmed || diagLoading || creatingGoal) return;
+    const nextHistory = [
+      ...diagHistory,
+      { role: "learner" as const, text: trimmed },
+    ];
+    setDiagHistory(nextHistory);
+    setDiagInput("");
+    setDiagChoices([]);
+    setDiagLoading(true);
+    setError(null);
+    try {
+      const res = await api.diagnoseCourse({
+        title: newTitle.trim(),
+        objective: newObjective.trim() || undefined,
+        history: nextHistory,
+      });
+      setDiagHistory((prev) => [
+        ...prev,
+        { role: "tutor", text: res.tutorMessage },
+      ]);
+      if (res.readyToDesign) {
+        await createAndEnterCourse(res.diagnosticContext ?? undefined);
+      } else {
+        setDiagChoices(res.quickChoices);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "课前摸底失败");
+    } finally {
+      setDiagLoading(false);
+    }
+  }
+
+  async function startQuickReview(nodeId: string) {
+    try {
+      const session = await api.createOrResumeClassroom({
+        nodeId,
+        mode: "QUICK_REVIEW",
+        forceNew: true,
+      });
+      router.push(`/classroom/${session.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "启动快速复习失败");
+    }
+  }
+
+  async function onDeleteGoal(
+    e: React.MouseEvent,
+    goal: LearningGoalSummaryDto
+  ) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!window.confirm(`确定要删除课程「${goal.title}」吗？相关学习进度和课堂记录会一并清除。`)) {
+      return;
+    }
+
+    const prevGoals = goals;
+    const prevSessions = activeSessions;
+    const prevReviews = todayReviews;
+    setGoals((prev) => prev.filter((g) => g.id !== goal.id));
+    setActiveSessions((prev) => prev.filter((s) => s.goalId !== goal.id));
+    setTodayReviews((prev) => prev.filter((r) => r.goalId !== goal.id));
+
+    try {
+      await api.deleteGoal(goal.id);
+    } catch (err) {
+      setGoals(prevGoals);
+      setActiveSessions(prevSessions);
+      setTodayReviews(prevReviews);
+      setError(err instanceof Error ? err.message : "删除课程失败");
+    }
+  }
+
+  function onLogout() {
+    clearAuthSession();
+    router.replace("/login");
+  }
+
+  if (loading || !activeProfile || !account) {
+    return (
+      <main className="flex min-h-screen items-center justify-center text-sm text-slate-500">
+        正在进入 StudyOS...
+      </main>
+    );
+  }
+
+  const isChildTheme = activeProfile.uiTheme === "CHILD";
+
+  return (
+    <div data-theme={activeProfile.uiTheme} className="min-h-screen">
+      <header className="sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/95 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <Link href="/" className="text-xl font-bold text-[var(--accent)]">
+              StudyOS
+            </Link>
+            <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent)]">
+              {isChildTheme ? "小学模式" : "青年模式"}
+            </span>
+          </div>
+
+          {/* Desktop Nav */}
+          <nav className="hidden items-center gap-3 text-sm md:flex">
+            <Link
+              href="/habits"
+              className="rounded-lg px-2.5 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
+            >
+              学习画像
+            </Link>
+            <Link
+              href={`/reports/${activeProfile.id}`}
+              className="rounded-lg px-2.5 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
+            >
+              学习报告
+            </Link>
+            <Link
+              href="/settings"
+              className="rounded-lg px-2.5 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
+            >
+              模型设置
+            </Link>
+            <span className="text-xs text-[var(--text-secondary)]">
+              配额 {account.todayLlmCalls}/{account.dailyLlmQuota}
+            </span>
+            <Link
+              href="/profiles"
+              className="flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-1.5 font-medium transition hover:border-[var(--accent)]"
+            >
+              <span>{activeProfile.avatar}</span>
+              <span>{activeProfile.name}</span>
+              <span className="text-xs text-[var(--text-secondary)]">
+                ({profiles.length})
+              </span>
+            </Link>
+            <button
+              onClick={onLogout}
+              className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              退出
+            </button>
+          </nav>
+
+          {/* Mobile Right Controls */}
+          <div className="flex items-center gap-2 md:hidden">
+            <Link
+              href="/profiles"
+              className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-page)] px-2.5 py-1 text-xs font-medium"
+            >
+              <span>{activeProfile.avatar}</span>
+              <span className="max-w-[72px] truncate">{activeProfile.name}</span>
+            </Link>
+            <button
+              type="button"
+              aria-label="展开菜单"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] px-2.5 py-1.5 text-sm font-medium text-[var(--text-primary)]"
+            >
+              {mobileMenuOpen ? "✕" : "☰"}
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Dropdown Menu */}
+        {mobileMenuOpen && (
+          <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-3 md:hidden">
+            <div className="grid grid-cols-3 gap-2 text-center text-xs font-medium">
+              <Link
+                href="/habits"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] py-2.5 text-[var(--text-primary)]"
+              >
+                学习画像
+              </Link>
+              <Link
+                href={`/reports/${activeProfile.id}`}
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] py-2.5 text-[var(--text-primary)]"
+              >
+                学习报告
+              </Link>
+              <Link
+                href="/settings"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] py-2.5 text-[var(--text-primary)]"
+              >
+                模型设置
+              </Link>
+            </div>
+            <div className="mt-3 flex items-center justify-between text-xs text-[var(--text-secondary)]">
+              <span>
+                今日 AI 配额：{account.todayLlmCalls}/{account.dailyLlmQuota}
+              </span>
+              <button
+                type="button"
+                onClick={onLogout}
+                className="font-medium text-red-600"
+              >
+                退出登录
+              </button>
+            </div>
+          </div>
+        )}
+      </header>
+
+      <main className="mx-auto max-w-6xl space-y-8 px-6 py-8">
+        {/* Quick Goal Creator */}
+        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs sm:p-8">
+          <h1 className="text-2xl font-semibold">
+            {isChildTheme
+              ? `嗨，${activeProfile.name}！今天想探索什么新知识？`
+              : `${activeProfile.name}，今天想系统攻克哪个领域？`}
+          </h1>
+          <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
+            {isChildTheme
+              ? "输入你想学的主题（比如：恐龙世界、小学分数、太阳系），AI 小伙伴马上带你开课！"
+              : "输入任何陌生主题（如：宏观经济学、债券定价、TypeScript），AI 导师会立刻为你规划路线并直接开始第一节互动课。"}
+          </p>
+
+          <form onSubmit={onCreateGoal} className="mt-5 grid gap-3 sm:grid-cols-12">
+            <input
+              type="text"
+              required
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              placeholder={
+                isChildTheme
+                  ? "想学什么？例如：分数的秘密 / 太阳系探险"
+                  : "想学什么？例如：宏观经济学 / 债券与利率风险"
+              }
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-4 py-3 text-sm outline-none focus:border-[var(--accent)] sm:col-span-5"
+            />
+            <input
+              type="text"
+              value={newObjective}
+              onChange={(e) => setNewObjective(e.target.value)}
+              placeholder="希望达到什么程度？（可选）"
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-4 py-3 text-sm outline-none focus:border-[var(--accent)] sm:col-span-5"
+            />
+            <button
+              type="submit"
+              disabled={creatingGoal}
+              className="rounded-xl bg-[var(--accent)] px-4 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50 sm:col-span-2"
+            >
+              {creatingGoal ? "正在备课..." : isChildTheme ? "开始上课！" : "开始学习"}
+            </button>
+          </form>
+
+          {error && (
+            <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
+              {error}
+            </p>
+          )}
+        </section>
+
+        {/* Continue Learning & Today's Reviews */}
+        <div className="grid gap-6 lg:grid-cols-2">
+          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs">
+            <h2 className="text-base font-semibold">
+              {isChildTheme ? "🚀 继续上次冒险" : "继续上次学习"}
+            </h2>
+            {activeSessions.length === 0 ? (
+              <p className="mt-3 text-sm text-[var(--text-secondary)]">
+                暂无进行中的微课堂，在下方选择一个学习图谱开始吧。
+              </p>
+            ) : (
+              <div className="mt-4 space-y-3">
+                {activeSessions.map((s) => (
+                  <Link
+                    key={s.id}
+                    href={`/classroom/${s.id}`}
+                    className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-4 py-3 transition hover:border-[var(--accent)]"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold">{s.nodeTitle}</p>
+                      <p className="text-xs text-[var(--text-secondary)]">
+                        {s.goalTitle} · {STAGE_TEXT[s.dampStage] ?? "学习中"} · 已互动{" "}
+                        {s.turnCount} 轮
+                      </p>
+                    </div>
+                    <span className="text-xs font-semibold text-[var(--accent)]">
+                      继续 →
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs">
+            <h2 className="text-base font-semibold">
+              {isChildTheme ? "⭐ 今日记忆小巩固" : "今日待复习（3 分钟快测）"}
+            </h2>
+            {todayReviews.length === 0 ? (
+              <p className="mt-3 text-sm text-[var(--text-secondary)]">
+                今天没有到期复习的知识点，继续探索新内容吧！
+              </p>
+            ) : (
+              <div className="mt-4 space-y-3">
+                {todayReviews.map((r) => (
+                  <div
+                    key={r.nodeId}
+                    className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50/50 px-4 py-3"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900">
+                        {r.nodeTitle}
+                      </p>
+                      <p className="text-xs text-slate-600">
+                        {r.goalTitle} · 掌握度 {r.masteryScore}% ·{" "}
+                        {r.status === "NEEDS_REVIEW" ? "薄弱待巩固" : "间隔复习到期"}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => startQuickReview(r.nodeId)}
+                      className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600"
+                    >
+                      3 分钟快测
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Goals List */}
+        <section>
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-lg font-semibold">
+              {isChildTheme ? "📚 我的学习课程" : "我的课程"}
+            </h2>
+            <span className="text-xs text-[var(--text-secondary)]">
+              共 {goals.length} 个主题
+            </span>
+          </div>
+
+          {goals.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-card)] p-10 text-center text-sm text-[var(--text-secondary)]">
+              还没有创建学习主题。在上方输入框写下你最想学的一个领域吧！
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {goals.map((g) => {
+                const pct =
+                  g.totalNodes > 0
+                    ? Math.round((g.masteredNodes / g.totalNodes) * 100)
+                    : 0;
+                return (
+                  <Link
+                    key={g.id}
+                    href={`/goals/${g.id}`}
+                    className="group flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--accent)]"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="text-base font-semibold group-hover:text-[var(--accent)]">
+                          {g.title}
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={(e) => onDeleteGoal(e, g)}
+                          className="shrink-0 rounded-md px-2 py-0.5 text-xs text-slate-400 hover:bg-red-50 hover:text-red-600"
+                        >
+                          删除
+                        </button>
+                      </div>
+                      <p className="mt-1 line-clamp-2 text-xs text-[var(--text-secondary)]">
+                        {g.objective}
+                      </p>
+                    </div>
+                    <div className="mt-5">
+                      <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
+                        <span>
+                          已掌握 {g.masteredNodes}/{g.totalNodes} 节点
+                        </span>
+                        <span className="font-semibold text-[var(--accent)]">
+                          {pct}%
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className="h-full rounded-full bg-[var(--accent)] transition-all"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </main>
+
+      {/* Pre-course 1-minute Diagnostic Modal */}
+      {diagOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs">
+          <div className="flex max-h-[85vh] w-full max-w-lg flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] shadow-xl">
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
+              <div>
+                <p className="text-xs font-semibold text-[var(--accent)]">
+                  课前 1 分钟摸底 · {newTitle}
+                </p>
+                <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                  先聊两句，为你量身定制最舒服的学习路线
+                </h2>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={creatingGoal}
+                  onClick={() => createAndEnterCourse(undefined)}
+                  className="text-xs text-[var(--text-secondary)] underline hover:text-[var(--accent)] disabled:opacity-40"
+                >
+                  跳过直接开课
+                </button>
+                <button
+                  type="button"
+                  disabled={creatingGoal}
+                  onClick={() => setDiagOpen(false)}
+                  className="rounded-lg px-2 py-1 text-sm text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
+              {diagHistory.map((item, idx) => (
+                <div
+                  key={idx}
+                  className={`flex ${
+                    item.role === "learner" ? "justify-end" : "justify-start"
+                  }`}
+                >
+                  <div
+                    className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
+                      item.role === "learner"
+                        ? "rounded-br-sm bg-[var(--accent)] text-white"
+                        : "rounded-bl-sm bg-[var(--bg-page)] text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {item.text}
+                  </div>
+                </div>
+              ))}
+
+              {diagLoading && !diagStatusText && (
+                <div className="text-xs text-[var(--text-secondary)]">
+                  AI 导师正在思考问题...
+                </div>
+              )}
+
+              {diagStatusText && (
+                <div className="rounded-xl bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800">
+                  ✨ {diagStatusText}
+                </div>
+              )}
+
+              {diagChoices.length > 0 && !diagLoading && !creatingGoal && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {diagChoices.map((choice) => (
+                    <button
+                      key={choice}
+                      type="button"
+                      onClick={() => submitDiagnosticReply(choice)}
+                      className="rounded-xl border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-left text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+                    >
+                      {choice}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {!creatingGoal && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void submitDiagnosticReply(diagInput);
+                }}
+                className="flex gap-2 border-t border-[var(--border-subtle)] px-4 py-3"
+              >
+                <input
+                  type="text"
+                  value={diagInput}
+                  onChange={(e) => setDiagInput(e.target.value)}
+                  disabled={diagLoading}
+                  placeholder="可以直接点上面选项，或随便聊聊你的基础..."
+                  className="min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3.5 py-2 text-sm outline-none focus:border-[var(--accent)]"
+                />
+                <button
+                  type="submit"
+                  disabled={diagLoading || !diagInput.trim()}
+                  className="shrink-0 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40"
+                >
+                  发送
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

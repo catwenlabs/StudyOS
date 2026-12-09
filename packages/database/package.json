@@ -1,0 +1,22 @@
+{
+  "name": "@studyos/database",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "prisma generate && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "db:generate": "prisma generate",
+    "db:push": "sh -c 'set -a && [ -f ../../.env ] && . ../../.env; set +a; prisma db push'",
+    "db:migrate": "sh -c 'set -a && [ -f ../../.env ] && . ../../.env; set +a; prisma migrate dev'",
+    "db:studio": "sh -c 'set -a && [ -f ../../.env ] && . ../../.env; set +a; prisma studio'"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.5.0"
+  },
+  "devDependencies": {
+    "prisma": "^6.5.0",
+    "typescript": "^5.8.2"
+  }
+}
