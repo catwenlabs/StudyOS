@@ -227,10 +227,21 @@ export default function GoalCoursePage({
     );
   }
 
+  const inProgressNodes = graph.nodes.filter((n) => n.status === "IN_PROGRESS");
+  const latestInProgressNode =
+    inProgressNodes.length > 0
+      ? [...inProgressNodes].sort((a, b) => {
+          const ta = a.lastStudiedAt ? Date.parse(a.lastStudiedAt) : 0;
+          const tb = b.lastStudiedAt ? Date.parse(b.lastStudiedAt) : 0;
+          if (tb !== ta) return tb - ta;
+          return b.orderIndex - a.orderIndex;
+        })[0]
+      : null;
+
   const nextRecommendedNode =
-    graph.nodes.find((n) => n.status === "IN_PROGRESS") ??
-    graph.nodes.find((n) => n.status === "NEEDS_REVIEW") ??
+    latestInProgressNode ??
     graph.nodes.find((n) => n.status === "NOT_STARTED") ??
+    graph.nodes.find((n) => n.status === "NEEDS_REVIEW") ??
     graph.nodes[0] ??
     null;
 
