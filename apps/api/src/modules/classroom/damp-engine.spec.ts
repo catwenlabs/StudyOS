@@ -141,6 +141,31 @@ describe("D-A-M-P Engine", () => {
     assert.equal(recovered.nextStrategy, "visual_chart");
   });
 
+  it("does not complete PROVE stage on meta control requests like '出题考考我'", () => {
+    const res = transitionDampState(
+      {
+        mode: "LEARN",
+        isFrameworkOverview: true,
+        stage: "PROVE",
+        activeStrategy: "contrast_boundary",
+        turnCount: 1,
+        consecutiveErrors: 0,
+        inBacktrack: false,
+        backtrackTopic: null,
+        hasPassedExplainGate: false,
+        preferredStrategies: [],
+      },
+      {
+        score: 75,
+        isCorrect: true,
+        isMetaControlRequest: true,
+        passedExplainCheck: false,
+      }
+    );
+    assert.equal(res.nextStage, "PROVE");
+    assert.equal(res.shouldComplete, false);
+  });
+
   it("completes session when PROVE transfer passes", () => {
     const res = transitionDampState(
       {

@@ -5,6 +5,7 @@ export interface DampTurnEvaluation {
   score: number; // 0..100
   isCorrect: boolean;
   isOralClaimOnly?: boolean; // e.g. user only said "懂了" without explanation
+  isMetaControlRequest?: boolean; // e.g. "出题考考我" / "换种讲法" / "继续下一步"
   missingPrerequisiteTitle?: string | null;
   passedExplainCheck?: boolean;
 }
@@ -97,8 +98,23 @@ export function transitionDampState(
   const hasPassedExplainGate =
     state.hasPassedExplainGate ||
     (!evalResult.isOralClaimOnly &&
+      !evalResult.isMetaControlRequest &&
       Boolean(evalResult.passedExplainCheck) &&
       evalResult.score >= 75);
+
+  // Meta control requests ("出题考考我", "换种讲法", "继续下一步") never complete or penalize
+  if (evalResult.isMetaControlRequest) {
+    return {
+      nextStage: state.stage,
+      nextStrategy: state.activeStrategy,
+      consecutiveErrors: state.consecutiveErrors,
+      inBacktrack: state.inBacktrack,
+      backtrackTopic: state.backtrackTopic,
+      hasPassedExplainGate: state.hasPassedExplainGate,
+      shouldComplete: false,
+      reason: "收到课堂控制指令，保持当前阶段并按要求出题或调整讲法",
+    };
+  }
 
   // Quick review mode: 1-3 turns fast check
   if (state.mode === "QUICK_REVIEW") {
@@ -331,7 +347,12 @@ export function transitionDampState(
   }
 
   if (state.stage === "PROVE") {
-    if (evalResult.isCorrect && evalResult.score >= 75 && !evalResult.isOralClaimOnly) {
+    if (
+      evalResult.isCorrect &&
+      evalResult.score >= 75 &&
+      !evalResult.isOralClaimOnly &&
+      hasPassedExplainGate
+    ) {
       return {
         nextStage: "COMPLETED",
         nextStrategy: state.activeStrategy,

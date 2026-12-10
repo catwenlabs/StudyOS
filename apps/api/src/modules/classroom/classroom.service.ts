@@ -191,6 +191,19 @@ function isOralClaimOnlyHeuristic(message: string): boolean {
   );
 }
 
+function isMetaControlRequestHeuristic(message: string): boolean {
+  const trimmed = message.trim();
+  if (trimmed.length > 40) return false;
+  return (
+    /^(请)?(出|来)(一道|个|几道).*(测验|题|考考我|检验)/.test(trimmed) ||
+    /^(这里)?(还)?(不太懂|没太懂|没听懂).*(换|再讲|例子)/.test(trimmed) ||
+    /^(我理解了|明白了|懂了)[，,。！!]*(请)?(继续下一步|继续|给我一个检验题)/.test(
+      trimmed
+    ) ||
+    /^(继续下一步|换种讲法|换个例子讲|出题考考我)[。！!]*$/.test(trimmed)
+  );
+}
+
 @Injectable()
 export class ClassroomService {
   private readonly logger = new Logger(ClassroomService.name);
@@ -478,10 +491,13 @@ export class ClassroomService {
     const isChoiceAnswer =
       (input.selectedChoiceIds?.length ?? 0) > 0 ||
       trimmedMessage.startsWith("我的选择：");
+    const isMetaControl =
+      !isChoiceAnswer && isMetaControlRequestHeuristic(trimmedMessage);
     // Only treat short, non-substantive replies as oral-only claims; never penalize
-    // quiz choices or substantive explanations (>= 16 chars) due to LLM mislabeling.
+    // quiz choices, meta control requests, or substantive explanations (>= 16 chars).
     const oralOnly =
       !isChoiceAnswer &&
+      !isMetaControl &&
       trimmedMessage.length < 16 &&
       (isOralClaimOnlyHeuristic(trimmedMessage) ||
         Boolean(llmResult.evaluation.isOralClaimOnly));
@@ -490,11 +506,14 @@ export class ClassroomService {
       score: oralOnly ? Math.min(55, llmResult.evaluation.score) : llmResult.evaluation.score,
       isCorrect: oralOnly ? false : llmResult.evaluation.isCorrect,
       isOralClaimOnly: oralOnly,
+      isMetaControlRequest: isMetaControl,
       missingPrerequisiteTitle: llmResult.evaluation.missingPrerequisiteTitle,
       passedExplainCheck:
         !oralOnly &&
+        !isMetaControl &&
         (Boolean(llmResult.evaluation.passedExplainCheck) ||
-          llmResult.evaluation.dimension === "EXPLAIN"),
+          llmResult.evaluation.dimension === "EXPLAIN" ||
+          llmResult.evaluation.dimension === "TRANSFER"),
     };
 
     const transition = transitionDampState(
@@ -513,19 +532,21 @@ export class ClassroomService {
       evalForStateMachine
     );
 
-    // Record structured evidence
-    await this.prisma.learningEvidence.create({
-      data: {
-        profileId,
-        nodeId: session.nodeId,
-        sessionId: session.id,
-        dimension: llmResult.evaluation.dimension,
-        score: evalForStateMachine.score,
-        confidence: oralOnly ? 0.3 : 0.75,
-        misconceptionTag: llmResult.evaluation.misconceptionTag ?? null,
-        strategyUsed: session.activeStrategy,
-      },
-    });
+    // Record structured evidence (skip for meta control requests like "出题考考我")
+    if (!isMetaControl) {
+      await this.prisma.learningEvidence.create({
+        data: {
+          profileId,
+          nodeId: session.nodeId,
+          sessionId: session.id,
+          dimension: llmResult.evaluation.dimension,
+          score: evalForStateMachine.score,
+          confidence: oralOnly ? 0.3 : 0.75,
+          misconceptionTag: llmResult.evaluation.misconceptionTag ?? null,
+          strategyUsed: session.activeStrategy,
+        },
+      });
+    }
 
     // If backtrack triggered on a known prerequisite node in the graph, mark it NEEDS_REVIEW
     if (transition.inBacktrack && transition.backtrackTopic) {
