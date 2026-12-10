@@ -187,7 +187,7 @@ export function transitionDampState(
       hasPassedExplainGate,
       shouldComplete: true,
       reason: isFramework
-        ? "完成框架概览核心轮次，自动结算（如需深挖细节可在图谱细化章节）"
+        ? "已完成本节核心轮次，自动结算（如需深挖细节可点击细化章节）"
         : "达到微课堂最大轮次，自动结算并沉淀掌握度",
     };
   }
@@ -249,7 +249,7 @@ export function transitionDampState(
       hasPassedExplainGate,
       shouldComplete: false,
       reason: isFramework
-        ? "进入框架锚定阶段，建立模块全局定位与直观理解"
+        ? "进入认知锚定阶段，建立核心直觉与全局定位"
         : "进入认知锚定阶段，建立生活/兴趣类比桥梁",
     };
   }
@@ -268,7 +268,7 @@ export function transitionDampState(
       hasPassedExplainGate,
       shouldComplete: false,
       reason: isFramework
-        ? "锚定完成，进入模块关系与边界梳理"
+        ? "锚定完成，进入概念关联与边界梳理"
         : "锚定完成，进入精进互动阶段",
     };
   }
@@ -285,7 +285,7 @@ export function transitionDampState(
           backtrackTopic: null,
           hasPassedExplainGate,
           shouldComplete: false,
-          reason: "请用一句话复述该模块在框架中的定位，确认真正建立心智模型",
+          reason: "请用一句话复述刚才的核心逻辑，确认真正理解",
         };
       }
       if (evalResult.isCorrect && evalResult.score >= 70 && nextTurnCount >= 2) {
@@ -297,7 +297,7 @@ export function transitionDampState(
           backtrackTopic: null,
           hasPassedExplainGate: true,
           shouldComplete: false,
-          reason: "已建立框架主干认知，进入最后一步全景边界确认",
+          reason: "核心脉络已理清，进入最后一步确认",
         };
       }
     }
@@ -362,7 +362,7 @@ export function transitionDampState(
         hasPassedExplainGate: true,
         shouldComplete: true,
         reason: isFramework
-          ? "框架模块认知已建立，本节完成（可在图谱按需细化深挖细节）"
+          ? "本节核心内容已掌握，课堂完成（如需深挖可在课程页细化章节）"
           : "迁移验证通过，微课堂圆满结算",
       };
     }

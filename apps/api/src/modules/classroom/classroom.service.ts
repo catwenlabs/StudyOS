@@ -781,8 +781,8 @@ export class ClassroomService {
           input.mode === "QUICK_REVIEW"
             ? `请为「${input.nodeTitle}」生成 3 分钟快速回忆小测的开场互动（1 个引导块 + 1 个回忆/费曼检测块）。`
             : input.isFrameworkOverview
-              ? `请为框架主干模块「${input.nodeTitle}」生成开场：先用简明引言交代它在「${input.goalTitle}」全局框架中的定位与核心问题，再用 1 个低负担问题了解学习者当前直觉。`
-              : `请为细化深挖章节「${input.nodeTitle}」生成微课堂开场：先说明本节要深挖的具体机制或难点，再用 1 个诊断问题摸清学习者当前理解。`,
+              ? `请为「${input.nodeTitle}」生成微课堂开场：先用自然简明的引言说明这节课解决什么问题、在「${input.goalTitle}」整体脉络中的作用（不要机械提及“框架/模块”等元术语），再用 1 个低负担问题了解学习者当前直觉。`
+              : `请为细化章节「${input.nodeTitle}」生成微课堂开场：先说明本节要深挖的具体机制或难点，再用 1 个诊断问题摸清学习者当前理解。`,
       });
 
       if (Array.isArray(data.blocks) && data.blocks.length > 0) {

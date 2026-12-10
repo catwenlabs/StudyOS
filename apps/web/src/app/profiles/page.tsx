@@ -80,7 +80,7 @@ export default function ProfilesPage() {
           选择学习档案
         </h1>
         <p className="mt-2 text-sm text-slate-500">
-          每个档案拥有独立的知识框架、掌握度与 AI 习性画像
+          每个档案拥有独立的学习进度、知识图谱与 AI 习性画像
         </p>
       </div>
 

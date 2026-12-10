@@ -285,18 +285,18 @@ export default function GoalCoursePage({
           <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
             <div className="space-y-2">
               <p className="text-xs font-semibold text-[var(--accent)]">
-                领域核心知识框架
+                AI 定制课程方案
               </p>
               <h2 className="text-xl font-semibold">{graph.goal.title}</h2>
               <p className="text-sm text-[var(--text-secondary)]">
                 <span className="font-medium text-[var(--text-primary)]">
-                  框架目标：
+                  课程目标：
                 </span>
                 {graph.goal.objective}
               </p>
               <p className="text-xs text-[var(--text-secondary)]">
                 <span className="font-medium text-[var(--text-primary)]">
-                  建立的视野：
+                  学完能达到：
                 </span>
                 {graph.goal.targetLevel}
               </p>
@@ -353,7 +353,7 @@ export default function GoalCoursePage({
                   : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
-              框架大纲（主干建全貌 · 细化挖细节）
+              课程大纲
             </button>
             <button
               type="button"
@@ -364,11 +364,11 @@ export default function GoalCoursePage({
                   : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
-              框架总览图谱
+              知识图谱
             </button>
           </div>
           <span className="pb-3 text-xs text-[var(--text-secondary)]">
-            共 {graph.nodes.length} 个模块
+            共 {graph.nodes.length} 节微课
           </span>
         </div>
 
@@ -398,7 +398,7 @@ export default function GoalCoursePage({
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-xs font-semibold text-slate-400">
-                          {depth === 0 ? `模块 ${topLessonNum}` : "↳ 细化深挖"}
+                          {depth === 0 ? `第 ${topLessonNum} 课` : "↳ 细化"}
                         </span>
                           <h3 className="text-base font-semibold text-[var(--text-primary)]">
                             {node.title}

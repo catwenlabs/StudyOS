@@ -206,11 +206,11 @@ export class GoalsService {
           objective:
             input.objective?.trim() ||
             generated.objective ||
-            `快速建立「${input.title.trim()}」大而全的核心知识框架体系，掌握全景脉络与关键边界`,
+            `系统掌握「${input.title.trim()}」的核心脉络与关键边界，快速看清领域全貌`,
           targetLevel:
             input.targetLevel?.trim() ||
             generated.targetLevel ||
-            "建立统一框架认知，听懂核心行话并知道如何按需深挖细节",
+            "听懂核心概念与行话，理清关键逻辑并知道如何按需深挖",
           diagnosticContext: input.diagnosticContext?.trim() || null,
         },
       });
@@ -531,10 +531,10 @@ export class GoalsService {
           "请严格遵循以下框架设计原则：",
           "1. 明确整套框架的总目标（objective：建立怎样的全局认知）和学完主干框架后能达到的视野水平（targetLevel）；",
           "2. 规划 8 到 12 个覆盖全貌的核心支柱章节（lessons），力求 MECE（相互独立、完全穷尽），通常应涵盖：领域定位与核心问题、底层原理/基础架构、核心细分模块或主流流派、关键流程与产业链/生态协作、典型应用场景与核心权衡、主流方法/工具/标准、常见误区/边界与前沿演进；",
-          "3. 每一节的 summary 必须讲清：这个模块在全局框架中扮演什么角色、解决什么问题、学完能建立什么关键认知（40-80字）；避免过早扎进琐碎实现细节或纯推导；",
-          "4. 如果课前摸底显示用户基础薄弱，标题和简介必须保持通俗直白、去黑话，用直观表达呈现全景结构；",
-          "5. 用 overviewLinks 清晰标出各支柱之间的前置依赖（PREREQUISITE）与横向协同/对照关系（RELATED），形成一张完整的知识地图。",
-          '严格返回 JSON：{ "objective": "全景框架总目标", "targetLevel": "学完框架能达到的认知视野", "lessons": [{ "key": "l1", "title": "框架模块标题", "summary": "该模块在全局中的定位、核心问题与认知收获（40-80字）", "difficulty": 1-5 }], "overviewLinks": [{ "from": "l1", "to": "l2", "type": "PREREQUISITE" | "RELATED", "label": "简短关系词" }] }',
+          "3. 每一节的 summary 必须讲清：这节课解决什么问题、在整体脉络中的作用、学完能看懂什么（40-80字）；避免过早扎进琐碎实现细节或纯推导；",
+          "4. 标题与简介请自然直白、贴近该学科本身，不要在标题或简介里机械堆砌「框架」「模块」「全景」等元话术；如果摸底显示基础薄弱，表达需通俗去黑话；",
+          "5. 用 overviewLinks 清晰标出各课之间的前置依赖（PREREQUISITE）与横向关联（RELATED），形成完整的学习路径。",
+          '严格返回 JSON：{ "objective": "课程总目标", "targetLevel": "学完能达到的水平", "lessons": [{ "key": "l1", "title": "课时标题", "summary": "本节核心内容与收获（40-80字）", "difficulty": 1-5 }], "overviewLinks": [{ "from": "l1", "to": "l2", "type": "PREREQUISITE" | "RELATED", "label": "简短关系词" }] }',
         ].join("\n"),
         userPrompt: [
           `想建立框架的领域/主题：${input.title}`,
@@ -620,17 +620,17 @@ export class GoalsService {
 
   private buildFallbackCourse(title: string): DesignedCoursePayload {
     return {
-      objective: `通过 8 大核心模块快速建立「${title}」的大而全知识框架，看清全景脉络与关键边界（细节可随时按章节细化深挖）`,
-      targetLevel: "建立统一领域心智模型，听懂核心概念与行话，明确后续深挖方向",
+      objective: `通过 8 节核心课程快速掌握「${title}」的完整脉络与关键边界（细节可随时按章节展开深挖）`,
+      targetLevel: "听懂核心概念与行话，看清整体逻辑并明确后续深挖方向",
       lessons: [
-        { key: "l1", title: `${title}全景定位与核心问题`, summary: `框架定位：搞清「${title}」诞生背景、解决的核心矛盾以及在整个行业/学科版图中的位置。`, difficulty: 1 },
-        { key: "l2", title: `底层基石与核心概念体系`, summary: `框架定位：梳理支撑「${title}」的最核心 3–5 个基础概念与专业术语，打通阅读和交流障碍。`, difficulty: 1 },
-        { key: "l3", title: `系统架构与核心支柱模块`, summary: `框架定位：鸟瞰「${title}」由哪几大核心子系统/模块构成，以及它们之间如何分工协作。`, difficulty: 2 },
-        { key: "l4", title: `核心运行机制与关键链路`, summary: `框架定位：串起从输入到输出的主流程，理解「${title}」内部最关键的因果链条。`, difficulty: 2 },
-        { key: "l5", title: `主流流派、技术路线与权衡`, summary: `框架定位：对比「${title}」领域常见的不同方法/路线，明白各自的优缺点与适用条件。`, difficulty: 3 },
-        { key: "l6", title: `典型应用场景与行业生态`, summary: `框架定位：看清「${title}」在真实世界的主要落地场景、上下游角色与价值闭环。`, difficulty: 3 },
-        { key: "l7", title: `常见误区、瓶颈与失效边界`, summary: `框架定位：识别外行最容易混淆的概念与系统瓶颈，明确什么时候该用、什么时候不该用。`, difficulty: 4 },
-        { key: "l8", title: `前沿演进与全局复盘地图`, summary: `框架定位：梳理「${title}」的演进趋势与未来方向，把前面模块串成一张完整的个人知识地图。`, difficulty: 4 },
+        { key: "l1", title: `${title}到底在解决什么问题`, summary: `本节内容：搞清「${title}」的诞生背景、核心矛盾以及它存在的真正价值。`, difficulty: 1 },
+        { key: "l2", title: `必须先懂的核心概念与术语`, summary: `本节内容：梳理支撑「${title}」最底层的 3–5 个基础概念，扫清阅读和交流障碍。`, difficulty: 1 },
+        { key: "l3", title: `核心组成与角色分工`, summary: `本节内容：看清「${title}」由哪几大关键部分构成，以及它们之间如何协同配合。`, difficulty: 2 },
+        { key: "l4", title: `核心运行机制与关键链路`, summary: `本节内容：串起从输入到输出的主流程，理解「${title}」内部最关键的因果链条。`, difficulty: 2 },
+        { key: "l5", title: `主流方法、路线与权衡`, summary: `本节内容：对比「${title}」领域常见的不同路线，明白各自的优缺点与适用条件。`, difficulty: 3 },
+        { key: "l6", title: `典型应用场景与行业生态`, summary: `本节内容：看清「${title}」在真实世界的主要落地场景、上下游角色与价值闭环。`, difficulty: 3 },
+        { key: "l7", title: `常见误区、瓶颈与失效边界`, summary: `本节内容：识别最容易混淆的概念与瓶颈，明确什么时候该用、什么时候不该用。`, difficulty: 4 },
+        { key: "l8", title: `演进趋势与全局串联`, summary: `本节内容：梳理「${title}」的发展方向，把前面学过的内容串成一张完整地图。`, difficulty: 4 },
       ],
       overviewLinks: [
         { from: "l1", to: "l2", type: "PREREQUISITE", label: "基础" },

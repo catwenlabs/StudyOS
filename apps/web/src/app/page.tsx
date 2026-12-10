@@ -243,9 +243,6 @@ export default function HomePage() {
             <Link href="/" className="text-xl font-bold text-[var(--accent)]">
               StudyOS
             </Link>
-            <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent)]">
-              框架学习
-            </span>
           </div>
 
           {/* Desktop Nav */}
@@ -355,10 +352,10 @@ export default function HomePage() {
         {/* Quick Goal Creator */}
         <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs sm:p-8">
           <h1 className="text-2xl font-semibold">
-            {activeProfile.name}，今天想快速建立哪个领域的知识框架？
+            {activeProfile.name}，今天想学哪个领域？
           </h1>
           <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-            输入任何不熟悉的行业或学科（如：宏观经济学、芯片制造、债券定价），AI 会先为你建立大而全的核心框架体系，细节可随时按章节细化深挖。
+            输入任何想了解的行业或学科（如：宏观经济学、芯片制造、债券定价），AI 导师会为你规划系统课程并带学，细节可随时按章节展开。
           </p>
 
           <form onSubmit={onCreateGoal} className="mt-5 grid gap-3 sm:grid-cols-12">
@@ -367,14 +364,14 @@ export default function HomePage() {
               required
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
-              placeholder="想建立框架的领域？例如：宏观经济学 / 芯片制造 / 债券定价"
+              placeholder="想学什么？例如：宏观经济学 / 芯片制造 / 债券定价"
               className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-4 py-3 text-sm outline-none focus:border-[var(--accent)] sm:col-span-5"
             />
             <input
               type="text"
               value={newObjective}
               onChange={(e) => setNewObjective(e.target.value)}
-              placeholder="重点关注视角或目标？（可选）"
+              placeholder="希望达到什么程度？（可选）"
               className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-4 py-3 text-sm outline-none focus:border-[var(--accent)] sm:col-span-5"
             />
             <button
@@ -382,7 +379,7 @@ export default function HomePage() {
               disabled={creatingGoal}
               className="rounded-xl bg-[var(--accent)] px-4 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50 sm:col-span-2"
             >
-              {creatingGoal ? "构建框架中..." : "生成框架"}
+              {creatingGoal ? "正在备课..." : "开始学习"}
             </button>
           </form>
 
@@ -463,7 +460,7 @@ export default function HomePage() {
         {/* Goals List */}
         <section>
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-semibold">我的知识框架</h2>
+            <h2 className="text-lg font-semibold">我的课程</h2>
             <span className="text-xs text-[var(--text-secondary)]">
               共 {goals.length} 个主题
             </span>

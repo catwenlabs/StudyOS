@@ -52,7 +52,7 @@ export default function RegisterPage() {
             创建主账号
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            聚焦跨领域框架式学习，快速建立陌生行业核心知识体系
+            创建你的专属 AI 私人导师学习空间
           </p>
         </div>
 
