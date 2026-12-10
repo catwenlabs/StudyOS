@@ -15,8 +15,7 @@ COPY apps/web/ apps/web/
 
 ARG NEXT_PUBLIC_API_URL=
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
-ARG API_PROXY_TARGET
-ENV API_PROXY_TARGET=${API_PROXY_TARGET:-http://api:4000}
+ENV API_PROXY_TARGET=http://api:4000
 
 RUN pnpm --filter @studyos/protocol build \
   && pnpm --filter @studyos/web build

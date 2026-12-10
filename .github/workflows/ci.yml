@@ -35,7 +35,7 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://studyos:studyos_ci_password@localhost:5432/studyos?schema=public
-      NEXT_PUBLIC_API_URL: http://localhost:4000/api/v1
+      NEXT_PUBLIC_API_URL: ""
     steps:
       - name: Check out repository
         uses: actions/checkout@v5

@@ -38,6 +38,8 @@ services:
       - api
     env_file:
       - .env
+    environment:
+      API_PROXY_TARGET: http://api:4000
     ports:
       - "${WEB_PORT:-3000}:3000"
 
