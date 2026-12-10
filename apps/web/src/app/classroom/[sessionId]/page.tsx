@@ -3,6 +3,8 @@
 import { use, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import type {
   ClassroomSessionDto,
   LearnerProfileDto,
@@ -394,9 +396,47 @@ export default function ClassroomPage({
               <h2 className="text-lg font-bold text-emerald-950">
                 🎉 微课堂已完成！掌握度 {session.nodeMasteryScore}%
               </h2>
-              <p className="mt-2 text-sm text-emerald-900">
-                {session.summaryMarkdown}
-              </p>
+              {session.summaryMarkdown && (
+                <div className="mt-3 space-y-2 text-sm leading-relaxed text-emerald-950">
+                  <ReactMarkdown
+                    remarkPlugins={[remarkGfm]}
+                    components={{
+                      h2: ({ children }) => (
+                        <h3 className="text-sm font-bold text-emerald-950">
+                          {children}
+                        </h3>
+                      ),
+                      h3: ({ children }) => (
+                        <h4 className="text-sm font-semibold text-emerald-950">
+                          {children}
+                        </h4>
+                      ),
+                      p: ({ children }) => (
+                        <p className="leading-relaxed text-emerald-900">
+                          {children}
+                        </p>
+                      ),
+                      strong: ({ children }) => (
+                        <strong className="font-semibold text-emerald-950">
+                          {children}
+                        </strong>
+                      ),
+                      ul: ({ children }) => (
+                        <ul className="list-disc space-y-1 pl-5 text-emerald-900">
+                          {children}
+                        </ul>
+                      ),
+                      ol: ({ children }) => (
+                        <ol className="list-decimal space-y-1 pl-5 text-emerald-900">
+                          {children}
+                        </ol>
+                      ),
+                    }}
+                  >
+                    {session.summaryMarkdown}
+                  </ReactMarkdown>
+                </div>
+              )}
               <p className="mt-2 text-xs text-emerald-700">
                 系统已自动触发「课后习性蒸馏」，下次开课会更懂你的学习节奏。
               </p>

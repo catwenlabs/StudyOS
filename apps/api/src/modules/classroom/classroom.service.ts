@@ -186,7 +186,7 @@ function sanitizeBlocks(
 function isOralClaimOnlyHeuristic(message: string): boolean {
   const trimmed = message.trim();
   if (trimmed.length > 14) return false;
-  return /^(懂了|明白了|知道了|会了|好的|ok|okay|嗯|嗯嗯|明白|了解)[！!。.~～]*$/i.test(
+  return /^(懂了|懂啦|明白了|知道了|会了|清楚了|这个清楚了|大概懂了|好的|ok|okay|嗯|嗯嗯|明白|了解)[！!。.~～]*$/i.test(
     trimmed
   );
 }
@@ -474,9 +474,17 @@ export class ClassroomService {
       hasPassedExplainGate,
     });
 
+    const trimmedMessage = input.message.trim();
+    const isChoiceAnswer =
+      (input.selectedChoiceIds?.length ?? 0) > 0 ||
+      trimmedMessage.startsWith("我的选择：");
+    // Only treat short, non-substantive replies as oral-only claims; never penalize
+    // quiz choices or substantive explanations (>= 16 chars) due to LLM mislabeling.
     const oralOnly =
-      Boolean(llmResult.evaluation.isOralClaimOnly) ||
-      isOralClaimOnlyHeuristic(input.message);
+      !isChoiceAnswer &&
+      trimmedMessage.length < 16 &&
+      (isOralClaimOnlyHeuristic(trimmedMessage) ||
+        Boolean(llmResult.evaluation.isOralClaimOnly));
 
     const evalForStateMachine: DampTurnEvaluation = {
       score: oralOnly ? Math.min(55, llmResult.evaluation.score) : llmResult.evaluation.score,
