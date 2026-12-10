@@ -3,18 +3,35 @@ import assert from "node:assert/strict";
 import { pickInitialStrategy, transitionDampState } from "./damp-engine";
 
 describe("D-A-M-P Engine", () => {
-  it("picks age-appropriate initial strategies and supports QUICK_REVIEW", () => {
-    const youthInit = pickInitialStrategy("YOUNG_ADULT", "LEARN", []);
-    assert.equal(youthInit.stage, "DIAGNOSE");
-    assert.equal(youthInit.strategy, "socratic_probe");
-
-    const childInit = pickInitialStrategy("CHILD", "LEARN", []);
-    assert.equal(childInit.stage, "DIAGNOSE");
-    assert.equal(childInit.strategy, "analogy_story");
+  it("picks adult initial strategies and supports QUICK_REVIEW", () => {
+    const learnInit = pickInitialStrategy("YOUNG_ADULT", "LEARN", []);
+    assert.equal(learnInit.stage, "DIAGNOSE");
+    assert.equal(learnInit.strategy, "socratic_probe");
 
     const reviewInit = pickInitialStrategy("YOUNG_ADULT", "QUICK_REVIEW", []);
     assert.equal(reviewInit.stage, "PROVE");
     assert.equal(reviewInit.strategy, "feynman_teachback");
+  });
+
+  it("keeps framework overview lessons brisk and advances to PROVE once core role is grasped", () => {
+    const res = transitionDampState(
+      {
+        mode: "LEARN",
+        isFrameworkOverview: true,
+        stage: "MASTER",
+        activeStrategy: "contrast_boundary",
+        turnCount: 2,
+        consecutiveErrors: 0,
+        inBacktrack: false,
+        backtrackTopic: null,
+        hasPassedExplainGate: false,
+        preferredStrategies: [],
+      },
+      { score: 78, isCorrect: true, isOralClaimOnly: false }
+    );
+    assert.equal(res.nextStage, "PROVE");
+    assert.equal(res.nextStrategy, "contrast_boundary");
+    assert.equal(res.shouldComplete, false);
   });
 
   it("fast-tracks strong learners from DIAGNOSE directly to PROVE", () => {

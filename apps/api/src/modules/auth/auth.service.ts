@@ -17,10 +17,10 @@ import type {
 import type { AgeBand, UiTheme } from "@studyos/database";
 import { PrismaService } from "../../prisma/prisma.service";
 
-function resolveUiTheme(ageBand: AgeBand): UiTheme {
+function normalizeAdultAgeBand(ageBand: AgeBand): AgeBand {
   return ageBand === "EARLY_CHILDHOOD" || ageBand === "CHILD"
-    ? "CHILD"
-    : "YOUTH";
+    ? "YOUNG_ADULT"
+    : ageBand;
 }
 
 function getTodayDateKey(): string {
@@ -51,7 +51,8 @@ export class AuthService {
     const defaultQuota = Number(
       this.config.get<string>("DEFAULT_DAILY_LLM_QUOTA", "200")
     );
-    const uiTheme = resolveUiTheme(input.defaultAgeBand as AgeBand);
+    const uiTheme: UiTheme = "YOUTH";
+    const ageBand = normalizeAdultAgeBand(input.defaultAgeBand as AgeBand);
 
     const created = await this.prisma.$transaction(async (tx) => {
       const account = await tx.account.create({
@@ -66,8 +67,8 @@ export class AuthService {
         data: {
           accountId: account.id,
           name: input.defaultProfileName,
-          avatar: uiTheme === "CHILD" ? "🧒" : "🎓",
-          ageBand: input.defaultAgeBand as AgeBand,
+          avatar: "🎓",
+          ageBand,
           uiTheme,
           isDefault: true,
         },

@@ -8,8 +8,8 @@ import { api, saveAuthSession } from "@/lib/api";
 
 const AGE_BAND_OPTIONS: Array<{ value: AgeBand; label: string }> = [
   { value: "YOUNG_ADULT", label: "青年（大学 / 职场）" },
+  { value: "ADULT", label: "成人（职场 / 进阶）" },
   { value: "TEEN", label: "青少年（初高中）" },
-  { value: "CHILD", label: "小学儿童（7–12 岁）" },
 ];
 
 export default function RegisterPage() {
@@ -52,7 +52,7 @@ export default function RegisterPage() {
             创建主账号
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            一个账号支持添加多个家庭学习者档案（青年 / 小学）
+            聚焦跨领域框架式学习，快速建立陌生行业核心知识体系
           </p>
         </div>
 

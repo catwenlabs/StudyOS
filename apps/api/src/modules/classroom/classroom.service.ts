@@ -130,7 +130,6 @@ function sanitizeBlocks(
   ensureInteractive?: {
     nodeTitle: string;
     strategy: TeachingStrategy;
-    isChild: boolean;
   }
 ): TeachingBlock[] {
   const valid: TeachingBlock[] = [];
@@ -162,18 +161,7 @@ function sanitizeBlocks(
     ensureInteractive &&
     !valid.some((b) => INTERACTIVE_TYPES.has(b.type))
   ) {
-    if (ensureInteractive.isChild) {
-      valid.push({
-        id: `blk_${randomUUID().slice(0, 8)}`,
-        type: "tap_choice",
-        questionId: `q_${randomUUID().slice(0, 6)}`,
-        prompt: `看完刚才的内容，你觉得「${ensureInteractive.nodeTitle}」现在清楚了吗？`,
-        choices: [
-          { id: "ok", label: "清楚啦，考考我吧！", emoji: "🚀" },
-          { id: "more", label: "再举个生活例子讲讲", emoji: "💡" },
-        ],
-      });
-    } else if (ensureInteractive.strategy === "feynman_teachback") {
+    if (ensureInteractive.strategy === "feynman_teachback") {
       valid.push({
         id: `blk_${randomUUID().slice(0, 8)}`,
         type: "feynman_check",
@@ -315,7 +303,7 @@ export class ClassroomService {
 
     const openingBlocks = await this.generateOpeningBlocks({
       accountId,
-      ageBand: profile.ageBand,
+      isFrameworkOverview: !node.parentNodeId,
       learnerName: profile.name,
       goalTitle: node.goal.title,
       diagnosticContext: node.goal.diagnosticContext,
@@ -504,7 +492,7 @@ export class ClassroomService {
     const transition = transitionDampState(
       {
         mode: session.mode,
-        ageBand: session.profile.ageBand,
+        isFrameworkOverview: !session.node.parentNodeId,
         stage: session.dampStage,
         activeStrategy: session.activeStrategy as TeachingStrategy,
         turnCount: session.turnCount,
@@ -578,9 +566,6 @@ export class ClassroomService {
         : {
             nodeTitle: session.node.title,
             strategy: transition.nextStrategy,
-            isChild:
-              session.profile.ageBand === "CHILD" ||
-              session.profile.ageBand === "EARLY_CHILDHOOD",
           }
     );
 
@@ -721,7 +706,7 @@ export class ClassroomService {
 
   private async generateOpeningBlocks(input: {
     accountId: string;
-    ageBand: AgeBand;
+    isFrameworkOverview: boolean;
     learnerName: string;
     goalTitle: string;
     diagnosticContext?: string | null;
@@ -740,12 +725,9 @@ export class ClassroomService {
       commonPitfalls: string[];
     };
   }): Promise<TeachingBlock[]> {
-    const isChild =
-      input.ageBand === "CHILD" || input.ageBand === "EARLY_CHILDHOOD";
-
     try {
       const systemPrompt = assembleSystemPrompt({
-        ageBand: input.ageBand,
+        isFrameworkOverview: input.isFrameworkOverview,
         learnerName: input.learnerName,
         goalTitle: input.goalTitle,
         diagnosticContext: input.diagnosticContext,
@@ -769,7 +751,9 @@ export class ClassroomService {
         userPrompt:
           input.mode === "QUICK_REVIEW"
             ? `请为「${input.nodeTitle}」生成 3 分钟快速回忆小测的开场互动（1 个引导块 + 1 个回忆/费曼检测块）。`
-            : `请为「${input.nodeTitle}」生成微课堂开场：先用简短引言说明今天目标，再用 1 个低负担诊断问题了解学习者当前直觉。`,
+            : input.isFrameworkOverview
+              ? `请为框架主干模块「${input.nodeTitle}」生成开场：先用简明引言交代它在「${input.goalTitle}」全局框架中的定位与核心问题，再用 1 个低负担问题了解学习者当前直觉。`
+              : `请为细化深挖章节「${input.nodeTitle}」生成微课堂开场：先说明本节要深挖的具体机制或难点，再用 1 个诊断问题摸清学习者当前理解。`,
       });
 
       if (Array.isArray(data.blocks) && data.blocks.length > 0) {
@@ -784,30 +768,6 @@ export class ClassroomService {
         throw new Error(`AI 模型调用失败：${msg}`);
       }
       this.logger.warn(`Opening turn demo fallback for "${input.nodeTitle}"`);
-    }
-
-    if (isChild) {
-      return [
-        {
-          id: `blk_${randomUUID().slice(0, 8)}`,
-          type: "story_card",
-          character: "AI 探索伙伴",
-          emoji: "🚀",
-          title: `欢迎来到「${input.nodeTitle}」冒险站！`,
-          narration: `${input.learnerName}，今天我们一起用小故事来解开「${input.nodeTitle}」的秘密：${input.nodeSummary}`,
-        },
-        {
-          id: `blk_${randomUUID().slice(0, 8)}`,
-          type: "tap_choice",
-          questionId: `q_${randomUUID().slice(0, 6)}`,
-          prompt: `出发前先告诉我，你以前听说过「${input.nodeTitle}」吗？`,
-          choices: [
-            { id: "c1", label: "完全没听过，从头探险！", emoji: "🌱" },
-            { id: "c2", label: "听说过一点点，想弄更明白", emoji: "🔍" },
-            { id: "c3", label: "我很熟，直接挑战小题目！", emoji: "⚡" },
-          ],
-        },
-      ];
     }
 
     return [
@@ -848,7 +808,7 @@ export class ClassroomService {
       backtrackTopic: string | null;
       profile: { name: string; ageBand: AgeBand };
       goal: { title: string; diagnosticContext: string | null };
-      node: { title: string; summary: string };
+      node: { title: string; summary: string; parentNodeId: string | null };
       turns: Array<{ role: string; rawText: string | null; blocksJson: unknown }>;
     };
     habit: {
@@ -875,13 +835,9 @@ export class ClassroomService {
     blocks: TeachingBlock[];
     summaryMarkdown: string | null;
   }> {
-    const isChild =
-      input.session.profile.ageBand === "CHILD" ||
-      input.session.profile.ageBand === "EARLY_CHILDHOOD";
-
     try {
       const systemPrompt = assembleSystemPrompt({
-        ageBand: input.session.profile.ageBand,
+        isFrameworkOverview: !input.session.node.parentNodeId,
         learnerName: input.session.profile.name,
         goalTitle: input.session.goal.title,
         diagnosticContext: input.session.goal.diagnosticContext,
@@ -956,8 +912,7 @@ export class ClassroomService {
         input.session.node.summary,
         input.session.dampStage,
         input.learnerMessage,
-        input.habit.interestAnchors[0] || (isChild ? "搭乐高积木" : "日常消费决策"),
-        isChild
+        input.habit.interestAnchors[0] || "日常消费决策"
       );
     }
   }
@@ -967,46 +922,10 @@ export class ClassroomService {
     nodeSummary: string,
     stage: DampStage,
     learnerMessage: string,
-    anchor: string,
-    isChild: boolean
+    anchor: string
   ) {
     const oralOnly = isOralClaimOnlyHeuristic(learnerMessage);
     const hasSubstantiveAnswer = !oralOnly && learnerMessage.length >= 8;
-
-    if (isChild) {
-      return {
-        evaluation: {
-          dimension: (stage === "PROVE" ? "TRANSFER" : "EXPLAIN") as EvidenceDimension,
-          score: hasSubstantiveAnswer ? 82 : 55,
-          isCorrect: hasSubstantiveAnswer,
-          isOralClaimOnly: oralOnly,
-          passedExplainCheck: hasSubstantiveAnswer && stage !== "DIAGNOSE",
-        },
-        blocks: [
-          {
-            id: `blk_${randomUUID().slice(0, 8)}`,
-            type: "story_card" as const,
-            character: "AI 探索伙伴",
-            emoji: "🌟",
-            title: `用「${anchor}」来理解${nodeTitle}`,
-            narration: oralOnly
-              ? `先别急着说懂啦！试着用你自己的话告诉我，如果用「${anchor}」来打比方，${nodeTitle}像什么呢？`
-              : `很棒的思考！就像「${anchor}」一样，${nodeSummary} 我们再来闯一小关确认你完全掌握！`,
-          },
-          {
-            id: `blk_${randomUUID().slice(0, 8)}`,
-            type: "tap_choice" as const,
-            questionId: `q_${randomUUID().slice(0, 6)}`,
-            prompt: `下面哪种说法最符合「${nodeTitle}」的特点？`,
-            choices: [
-              { id: "a", label: `抓住核心规律并在生活中用起来`, emoji: "🎯" },
-              { id: "b", label: `只要死记硬背名字不用理解原因`, emoji: "🙈" },
-            ],
-          },
-        ],
-        summaryMarkdown: `太棒了！你已经通过故事和闯关掌握了「${nodeTitle}」的核心小秘密！`,
-      };
-    }
 
     return {
       evaluation: {

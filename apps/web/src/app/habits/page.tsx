@@ -142,7 +142,7 @@ export default function HabitsPage() {
             个人兴趣类比锚点（打比方时优先使用，最多 8 个）
           </h2>
           <p className="mt-1 text-xs text-slate-500">
-            例如：儿童可填「恐龙、乐高、奥特曼」，青年可填「篮球、游戏、咖啡店、投资」。
+            例如：篮球、游戏、咖啡店、软件架构、投资等（AI 打比方时会优先用你熟悉的领域）。
           </p>
 
           <div className="mt-4 flex flex-wrap gap-2">
@@ -238,7 +238,7 @@ export default function HabitsPage() {
               >
                 <option value="ENCOURAGING">温和鼓励型</option>
                 <option value="DIRECT">直击痛点型（直接指错）</option>
-                <option value="PLAYFUL">活泼趣味型（适合儿童）</option>
+                <option value="PLAYFUL">轻松幽默型</option>
               </select>
             </div>
           </div>

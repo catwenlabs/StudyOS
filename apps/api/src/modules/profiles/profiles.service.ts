@@ -11,10 +11,10 @@ import type {
 import type { AgeBand, UiTheme } from "@studyos/database";
 import { PrismaService } from "../../prisma/prisma.service";
 
-function defaultThemeForAgeBand(ageBand: AgeBand): UiTheme {
+function normalizeAdultAgeBand(ageBand: AgeBand): AgeBand {
   return ageBand === "EARLY_CHILDHOOD" || ageBand === "CHILD"
-    ? "CHILD"
-    : "YOUTH";
+    ? "YOUNG_ADULT"
+    : ageBand;
 }
 
 @Injectable()
@@ -40,9 +40,8 @@ export class ProfilesService {
       throw new BadRequestException("单个账号最多创建 8 个学习者档案");
     }
 
-    const ageBand = input.ageBand as AgeBand;
-    const uiTheme =
-      (input.uiTheme as UiTheme | undefined) ?? defaultThemeForAgeBand(ageBand);
+    const ageBand = normalizeAdultAgeBand(input.ageBand as AgeBand);
+    const uiTheme: UiTheme = "YOUTH";
 
     const created = await this.prisma.$transaction(async (tx) => {
       const profile = await tx.learnerProfile.create({
@@ -76,10 +75,10 @@ export class ProfilesService {
       throw new NotFoundException("学习者档案不存在");
     }
 
-    const nextAgeBand = (input.ageBand as AgeBand | undefined) ?? existing.ageBand;
-    const nextTheme =
-      (input.uiTheme as UiTheme | undefined) ??
-      (input.ageBand ? defaultThemeForAgeBand(nextAgeBand) : existing.uiTheme);
+    const nextAgeBand = normalizeAdultAgeBand(
+      (input.ageBand as AgeBand | undefined) ?? existing.ageBand
+    );
+    const nextTheme: UiTheme = "YOUTH";
 
     const updated = await this.prisma.learnerProfile.update({
       where: { id: profileId },

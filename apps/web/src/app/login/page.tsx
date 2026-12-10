@@ -36,7 +36,7 @@ export default function LoginPage() {
             登录你的学习空间
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            自适应 AI 私人导师 · 青年与小学双模式
+            自适应 AI 私人导师 · 跨领域核心框架学习系统
           </p>
         </div>
 

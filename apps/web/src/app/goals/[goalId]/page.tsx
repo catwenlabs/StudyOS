@@ -10,7 +10,6 @@ import type {
 } from "@studyos/protocol";
 import { api, getActiveProfileId } from "@/lib/api";
 import { YouthLearningGraph } from "@/components/graph/YouthLearningGraph";
-import { ChildQuestMap } from "@/components/graph/ChildQuestMap";
 
 const STATUS_META: Record<
   KnowledgeNodeDto["status"],
@@ -205,7 +204,7 @@ export default function GoalCoursePage({
       cursor = map.get(cursor)?.parentNodeId ?? null;
     }
     if (depth >= 2) return "已是最细粒度";
-    if (graph.nodes.length >= 30) return "已达上限";
+    if (graph.nodes.length >= 60) return "已达上限";
     return null;
   }
 
@@ -228,7 +227,6 @@ export default function GoalCoursePage({
     );
   }
 
-  const isChildTheme = profile?.uiTheme === "CHILD";
   const nextRecommendedNode =
     graph.nodes.find((n) => n.status === "IN_PROGRESS") ??
     graph.nodes.find((n) => n.status === "NEEDS_REVIEW") ??
@@ -242,7 +240,7 @@ export default function GoalCoursePage({
       : 0;
 
   return (
-    <div data-theme={profile?.uiTheme ?? "YOUTH"} className="min-h-screen">
+    <div data-theme="YOUTH" className="min-h-screen">
       <header className="border-b border-[var(--border-subtle)] bg-[var(--bg-card)]">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <div className="flex items-center gap-3">
@@ -276,18 +274,18 @@ export default function GoalCoursePage({
           <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
             <div className="space-y-2">
               <p className="text-xs font-semibold text-[var(--accent)]">
-                AI 定制课程方案
+                领域核心知识框架
               </p>
               <h2 className="text-xl font-semibold">{graph.goal.title}</h2>
               <p className="text-sm text-[var(--text-secondary)]">
                 <span className="font-medium text-[var(--text-primary)]">
-                  课程目标：
+                  框架目标：
                 </span>
                 {graph.goal.objective}
               </p>
               <p className="text-xs text-[var(--text-secondary)]">
                 <span className="font-medium text-[var(--text-primary)]">
-                  学完能达到：
+                  建立的视野：
                 </span>
                 {graph.goal.targetLevel}
               </p>
@@ -312,9 +310,7 @@ export default function GoalCoursePage({
                 >
                   {busyNodeId === nextRecommendedNode.id && busyAction === "start"
                     ? "正在进入课堂..."
-                    : isChildTheme
-                      ? "🚀 马上上课！"
-                      : "立即进入课堂 →"}
+                    : "立即进入课堂 →"}
                 </button>
               </div>
             )}
@@ -346,7 +342,7 @@ export default function GoalCoursePage({
                   : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
-              {isChildTheme ? "📚 课程闯关表" : "课程大纲（每节学什么）"}
+              框架大纲（主干建全貌 · 细化挖细节）
             </button>
             <button
               type="button"
@@ -357,50 +353,42 @@ export default function GoalCoursePage({
                   : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
-              课程总览图谱
+              框架总览图谱
             </button>
           </div>
           <span className="pb-3 text-xs text-[var(--text-secondary)]">
-            共 {graph.nodes.length} 节微课
+            共 {graph.nodes.length} 个模块
           </span>
         </div>
 
-        {/* Tab 1: Course-first Lesson List / Child Quest Map */}
+        {/* Tab 1: Framework Outline */}
         {activeTab === "course" ? (
-          isChildTheme ? (
-            <ChildQuestMap
-              nodes={graph.nodes}
-              selectedNodeId={selectedNode?.id ?? null}
-              onSelectNode={setSelectedNode}
-              onStartNode={onStartLesson}
-            />
-          ) : (
-            <div className="space-y-3">
-              {(() => {
-                let topLessonNum = 0;
-                return graph.nodes.map((node) => {
-                  const st = STATUS_META[node.status];
-                  const expandReason = getExpandDisabledReason(node);
-                  const depth = getNodeDepth(node);
-                  const isBusy = busyNodeId === node.id;
-                  if (depth === 0) topLessonNum += 1;
-                  const indentClass =
-                    depth === 1
-                      ? "ml-6 border-dashed border-slate-300"
-                      : depth >= 2
-                        ? "ml-12 border-dashed border-slate-300"
-                        : "border-[var(--border-subtle)]";
+          <div className="space-y-3">
+            {(() => {
+              let topLessonNum = 0;
+              return graph.nodes.map((node) => {
+                const st = STATUS_META[node.status];
+                const expandReason = getExpandDisabledReason(node);
+                const depth = getNodeDepth(node);
+                const isBusy = busyNodeId === node.id;
+                if (depth === 0) topLessonNum += 1;
+                const indentClass =
+                  depth === 1
+                    ? "ml-6 border-dashed border-slate-300"
+                    : depth >= 2
+                      ? "ml-12 border-dashed border-slate-300"
+                      : "border-[var(--border-subtle)]";
 
-                  return (
-                    <div
-                      key={node.id}
-                      className={`flex flex-col justify-between gap-4 rounded-2xl border bg-[var(--bg-card)] p-5 transition sm:flex-row sm:items-center ${indentClass}`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-semibold text-slate-400">
-                            {depth === 0 ? `第 ${topLessonNum} 课` : "↳ 细化"}
-                          </span>
+                return (
+                  <div
+                    key={node.id}
+                    className={`flex flex-col justify-between gap-4 rounded-2xl border bg-[var(--bg-card)] p-5 transition sm:flex-row sm:items-center ${indentClass}`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold text-slate-400">
+                          {depth === 0 ? `模块 ${topLessonNum}` : "↳ 细化深挖"}
+                        </span>
                           <h3 className="text-base font-semibold text-[var(--text-primary)]">
                             {node.title}
                           </h3>
@@ -450,10 +438,10 @@ export default function GoalCoursePage({
                             type="button"
                             onClick={() => onExpand(node)}
                             disabled={isBusy}
-                            title="觉得这一课太大？拆成 3 个更细的小步骤"
+                            title="想深入细节？拆出 3 个原理与实战子章节"
                             className="rounded-xl border border-[var(--border-subtle)] bg-white px-3 py-2 text-xs text-[var(--text-secondary)] hover:border-slate-400 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40"
                           >
-                            {isBusy && busyAction === "expand" ? "拆分中..." : "拆细"}
+                            {isBusy && busyAction === "expand" ? "细化中..." : "细化章节"}
                           </button>
                         )}
 
@@ -473,7 +461,6 @@ export default function GoalCoursePage({
                 });
               })()}
             </div>
-          )
         ) : (
           /* Tab 2: Secondary Knowledge Graph View */
           <div className="grid gap-6 lg:grid-cols-12">

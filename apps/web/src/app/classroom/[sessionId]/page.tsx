@@ -276,12 +276,11 @@ export default function ClassroomPage({
     );
   }
 
-  const isChildTheme = profile?.uiTheme === "CHILD";
   const isCompleted = session.status === "COMPLETED";
 
   return (
     <div
-      data-theme={profile?.uiTheme ?? "YOUTH"}
+      data-theme="YOUTH"
       className="flex min-h-screen flex-col"
     >
       {/* Top Classroom Bar */}
@@ -308,15 +307,13 @@ export default function ClassroomPage({
             <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--accent)]">
               {STAGE_LABEL[session.dampStage] ?? session.dampStage}
             </span>
-            {!isChildTheme && (
-              <button
-                type="button"
-                onClick={() => setShowGraphDrawer((v) => !v)}
-                className="rounded-lg border border-[var(--border-subtle)] bg-white px-2.5 py-1 text-xs font-medium hover:border-[var(--accent)]"
-              >
-                {showGraphDrawer ? "收起图谱" : "图谱"}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setShowGraphDrawer((v) => !v)}
+              className="rounded-lg border border-[var(--border-subtle)] bg-white px-2.5 py-1 text-xs font-medium hover:border-[var(--accent)]"
+            >
+              {showGraphDrawer ? "收起图谱" : "图谱"}
+            </button>
             {!isCompleted && (
               <button
                 type="button"
@@ -329,24 +326,6 @@ export default function ClassroomPage({
             )}
           </div>
         </div>
-
-        {/* Child Quest Progress Bar */}
-        {isChildTheme && (
-          <div className="mx-auto max-w-4xl px-6 pb-3">
-            <div className="flex items-center justify-between text-xs font-medium text-orange-700">
-              <span>⭐ 闯关进度</span>
-              <span>第 {Math.min(session.turnCount + 1, 8)} / 8 步</span>
-            </div>
-            <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-orange-100">
-              <div
-                className="h-full rounded-full bg-orange-500 transition-all"
-                style={{
-                  width: `${Math.min(100, ((session.turnCount + 1) / 8) * 100)}%`,
-                }}
-              />
-            </div>
-          </div>
-        )}
       </header>
 
       {/* Main Content */}
@@ -384,7 +363,6 @@ export default function ClassroomPage({
                   <TeachingBlockRenderer
                     key={block.id}
                     block={block}
-                    isChildTheme={isChildTheme}
                     disabled={sending || isCompleted || !isLatestTutorTurn}
                     onQuickAnswer={submitResponse}
                   />
@@ -399,7 +377,6 @@ export default function ClassroomPage({
                 <TeachingBlockRenderer
                   key={block.id}
                   block={block}
-                  isChildTheme={isChildTheme}
                   disabled={true}
                 />
               ))}
@@ -467,8 +444,8 @@ export default function ClassroomPage({
           <div ref={bottomRef} />
         </div>
 
-        {/* Collapsible Mini Graph Sidebar for Youth (Desktop) + Bottom Sheet (Mobile) */}
-        {showGraphDrawer && graph && !isChildTheme && (
+        {/* Collapsible Mini Graph Sidebar (Desktop) + Bottom Sheet (Mobile) */}
+        {showGraphDrawer && graph && (
           <>
             <aside className="hidden w-96 shrink-0 lg:block">
               <div className="sticky top-20 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
@@ -574,11 +551,7 @@ export default function ClassroomPage({
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 disabled={sending}
-                placeholder={
-                  isChildTheme
-                    ? "点上面按钮，或写下你的想法..."
-                    : "输入你的回答、推导过程或追问..."
-                }
+                placeholder="输入你的回答、推导过程或追问..."
                 className="min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--accent)] sm:px-4 sm:py-3"
               />
               <button

@@ -11,7 +11,8 @@ export interface DampTurnEvaluation {
 
 export interface DampStateInput {
   mode: SessionMode;
-  ageBand: AgeBand;
+  ageBand?: AgeBand;
+  isFrameworkOverview?: boolean;
   stage: DampStage;
   activeStrategy: TeachingStrategy;
   turnCount: number;
@@ -65,25 +66,18 @@ export function pickPreferredStrategy(
 }
 
 export function pickInitialStrategy(
-  ageBand: AgeBand,
+  _ageBand: AgeBand,
   mode: SessionMode,
   preferredStrategies: string[]
 ): { stage: DampStage; strategy: TeachingStrategy } {
   if (mode === "QUICK_REVIEW") {
     return {
       stage: "PROVE",
-      strategy:
-        ageBand === "CHILD" || ageBand === "EARLY_CHILDHOOD"
-          ? "analogy_story"
-          : "feynman_teachback",
+      strategy: "feynman_teachback",
     };
   }
 
-  const isChild = ageBand === "CHILD" || ageBand === "EARLY_CHILDHOOD";
-  const strategy = pickPreferredStrategy(
-    preferredStrategies,
-    isChild ? "analogy_story" : "socratic_probe"
-  );
+  const strategy = pickPreferredStrategy(preferredStrategies, "socratic_probe");
   return {
     stage: "DIAGNOSE",
     strategy,
@@ -94,8 +88,7 @@ export function transitionDampState(
   state: DampStateInput,
   evalResult: DampTurnEvaluation
 ): DampTransitionResult {
-  const isChild =
-    state.ageBand === "CHILD" || state.ageBand === "EARLY_CHILDHOOD";
+  const isFramework = Boolean(state.isFrameworkOverview);
   const nextTurnCount = state.turnCount + 1;
   const consecutiveErrors = evalResult.isCorrect
     ? 0
@@ -126,7 +119,7 @@ export function transitionDampState(
     }
     return {
       nextStage: "PROVE",
-      nextStrategy: isChild ? "analogy_story" : "feynman_teachback",
+      nextStrategy: "feynman_teachback",
       consecutiveErrors,
       inBacktrack: false,
       backtrackTopic: null,
@@ -166,8 +159,9 @@ export function transitionDampState(
     };
   }
 
-  // Hard cap to keep micro-lesson focused (max 15 turns)
-  if (nextTurnCount >= 15) {
+  // Hard cap to keep micro-lesson focused (8 turns for framework overview, 15 for deep drill-down)
+  const maxTurns = isFramework ? 8 : 15;
+  if (nextTurnCount >= maxTurns) {
     return {
       nextStage: "COMPLETED",
       nextStrategy: state.activeStrategy,
@@ -176,7 +170,9 @@ export function transitionDampState(
       backtrackTopic: null,
       hasPassedExplainGate,
       shouldComplete: true,
-      reason: "达到微课堂最大轮次，自动结算并沉淀掌握度",
+      reason: isFramework
+        ? "完成框架概览核心轮次，自动结算（如需深挖细节可在图谱细化章节）"
+        : "达到微课堂最大轮次，自动结算并沉淀掌握度",
     };
   }
 
@@ -216,50 +212,80 @@ export function transitionDampState(
     if (evalResult.score >= 85 && !evalResult.isOralClaimOnly) {
       return {
         nextStage: "PROVE",
-        nextStrategy: isChild ? "analogy_story" : "feynman_teachback",
+        nextStrategy: isFramework ? "contrast_boundary" : "feynman_teachback",
         consecutiveErrors,
         inBacktrack: false,
         backtrackTopic: null,
         hasPassedExplainGate,
         shouldComplete: false,
-        reason: "诊断显示已有较好基础，直接跳级进入迁移验证",
+        reason: "诊断显示已有较好基础，直接跳级进入边界/迁移验证",
       };
     }
     return {
       nextStage: "ANCHOR",
       nextStrategy: pickPreferredStrategy(
         state.preferredStrategies,
-        "analogy_story"
+        isFramework ? "direct_explain" : "analogy_story"
       ),
       consecutiveErrors,
       inBacktrack: false,
       backtrackTopic: null,
       hasPassedExplainGate,
       shouldComplete: false,
-      reason: "进入认知锚定阶段，建立生活/兴趣类比桥梁",
+      reason: isFramework
+        ? "进入框架锚定阶段，建立模块全局定位与直观理解"
+        : "进入认知锚定阶段，建立生活/兴趣类比桥梁",
     };
   }
 
   if (state.stage === "ANCHOR") {
     return {
       nextStage: "MASTER",
-      nextStrategy: isChild
-        ? "analogy_story"
-        : pickPreferredStrategy(
-            state.preferredStrategies,
-            "socratic_probe",
-            state.activeStrategy
-          ),
+      nextStrategy: pickPreferredStrategy(
+        state.preferredStrategies,
+        isFramework ? "contrast_boundary" : "socratic_probe",
+        state.activeStrategy
+      ),
       consecutiveErrors,
       inBacktrack: false,
       backtrackTopic: null,
       hasPassedExplainGate,
       shouldComplete: false,
-      reason: "锚定完成，进入精进互动阶段",
+      reason: isFramework
+        ? "锚定完成，进入模块关系与边界梳理"
+        : "锚定完成，进入精进互动阶段",
     };
   }
 
   if (state.stage === "MASTER") {
+    // Framework overview mode: stay brisk (3-5 turns) once learner grasps role & boundaries
+    if (isFramework) {
+      if (evalResult.isOralClaimOnly) {
+        return {
+          nextStage: "MASTER",
+          nextStrategy: "feynman_teachback",
+          consecutiveErrors,
+          inBacktrack: false,
+          backtrackTopic: null,
+          hasPassedExplainGate,
+          shouldComplete: false,
+          reason: "请用一句话复述该模块在框架中的定位，确认真正建立心智模型",
+        };
+      }
+      if (evalResult.isCorrect && evalResult.score >= 70 && nextTurnCount >= 2) {
+        return {
+          nextStage: "PROVE",
+          nextStrategy: "contrast_boundary",
+          consecutiveErrors,
+          inBacktrack: false,
+          backtrackTopic: null,
+          hasPassedExplainGate: true,
+          shouldComplete: false,
+          reason: "已建立框架主干认知，进入最后一步全景边界确认",
+        };
+      }
+    }
+
     // Anti-pseudo-mastery: oral claim immediately checks what was just taught;
     // otherwise wait until turn 5 so the tutor finishes covering the lesson points first.
     if (evalResult.isOralClaimOnly || (!hasPassedExplainGate && nextTurnCount >= 5)) {
@@ -278,7 +304,7 @@ export function transitionDampState(
     if (hasPassedExplainGate && evalResult.score >= 75 && nextTurnCount >= 3) {
       return {
         nextStage: "PROVE",
-        nextStrategy: isChild ? "analogy_story" : "counterexample_shock",
+        nextStrategy: "counterexample_shock",
         consecutiveErrors,
         inBacktrack: false,
         backtrackTopic: null,
@@ -292,7 +318,7 @@ export function transitionDampState(
       nextStage: "MASTER",
       nextStrategy: pickPreferredStrategy(
         state.preferredStrategies,
-        isChild ? "analogy_story" : "socratic_probe",
+        "socratic_probe",
         state.activeStrategy
       ),
       consecutiveErrors,
@@ -314,19 +340,21 @@ export function transitionDampState(
         backtrackTopic: null,
         hasPassedExplainGate: true,
         shouldComplete: true,
-        reason: "迁移验证通过，微课堂圆满结算",
+        reason: isFramework
+          ? "框架模块认知已建立，本节完成（可在图谱按需细化深挖细节）"
+          : "迁移验证通过，微课堂圆满结算",
       };
     }
 
     return {
       nextStage: "MASTER",
-      nextStrategy: isChild ? "analogy_story" : "counterexample_shock",
+      nextStrategy: isFramework ? "contrast_boundary" : "counterexample_shock",
       consecutiveErrors,
       inBacktrack: false,
       backtrackTopic: null,
       hasPassedExplainGate,
       shouldComplete: false,
-      reason: "迁移验证未达标，回到精进阶段针对性纠偏",
+      reason: "验证未达标，回到精进阶段针对性纠偏",
     };
   }
 

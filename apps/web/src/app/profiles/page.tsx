@@ -6,15 +6,15 @@ import { useRouter } from "next/navigation";
 import type { AgeBand, LearnerProfileDto } from "@studyos/protocol";
 import { api, getAccessToken, setActiveProfileId } from "@/lib/api";
 
-const AVATARS = ["🎓", "🧑‍💻", "🧒", "👧", "🦁", "🚀", "🌟", "📚"];
+const AVATARS = ["🎓", "🧑‍💻", "🧠", "🧭", "🚀", "🌟", "📚", "💼"];
 
 const AGE_LABELS: Record<AgeBand, string> = {
-  EARLY_CHILDHOOD: "幼童（3–6 岁）",
-  CHILD: "小学（7–12 岁）",
-  TEEN: "初高中（13–17 岁）",
-  YOUNG_ADULT: "青年（18–30 岁）",
-  ADULT: "成人（31–60 岁）",
-  SENIOR: "老年（60+ 岁）",
+  EARLY_CHILDHOOD: "成人学习者",
+  CHILD: "成人学习者",
+  TEEN: "青少年（初高中）",
+  YOUNG_ADULT: "青年（大学 / 职场）",
+  ADULT: "成人（职场 / 进阶）",
+  SENIOR: "资深学习者",
 };
 
 export default function ProfilesPage() {
@@ -23,8 +23,8 @@ export default function ProfilesPage() {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
-  const [avatar, setAvatar] = useState("🧒");
-  const [ageBand, setAgeBand] = useState<AgeBand>("CHILD");
+  const [avatar, setAvatar] = useState("🎓");
+  const [ageBand, setAgeBand] = useState<AgeBand>("YOUNG_ADULT");
   const [error, setError] = useState<string | null>(null);
 
   async function loadProfiles() {
@@ -75,12 +75,12 @@ export default function ProfilesPage() {
   return (
     <main className="mx-auto flex min-h-screen max-w-4xl flex-col justify-center px-6 py-12">
       <div className="text-center">
-        <p className="text-sm font-medium text-blue-600">StudyOS 家庭学习空间</p>
+        <p className="text-sm font-medium text-blue-600">StudyOS 学习空间</p>
         <h1 className="mt-2 text-3xl font-semibold text-slate-900">
-          今天是谁在学习？
+          选择学习档案
         </h1>
         <p className="mt-2 text-sm text-slate-500">
-          每位学习者拥有独立的学习图谱、掌握度与 AI 习性画像
+          每个档案拥有独立的知识框架、掌握度与 AI 习性画像
         </p>
       </div>
 
@@ -89,11 +89,7 @@ export default function ProfilesPage() {
           <button
             key={profile.id}
             onClick={() => selectProfile(profile.id)}
-            className={`group flex flex-col items-center rounded-2xl border p-6 text-center transition hover:-translate-y-0.5 hover:shadow-md ${
-              profile.uiTheme === "CHILD"
-                ? "border-amber-200 bg-amber-50/70 hover:border-amber-400"
-                : "border-slate-200 bg-white hover:border-blue-400"
-            }`}
+            className="group flex flex-col items-center rounded-2xl border border-slate-200 bg-white p-6 text-center transition hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-md"
           >
             <span className="text-5xl">{profile.avatar}</span>
             <span className="mt-4 text-base font-semibold text-slate-900">
@@ -102,21 +98,12 @@ export default function ProfilesPage() {
             <span className="mt-1 text-xs text-slate-500">
               {AGE_LABELS[profile.ageBand]}
             </span>
-            <span
-              className={`mt-3 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                profile.uiTheme === "CHILD"
-                  ? "bg-orange-100 text-orange-700"
-                  : "bg-blue-50 text-blue-700"
-              }`}
-            >
-              {profile.uiTheme === "CHILD" ? "小学闯关主题" : "青年专业主题"}
-            </span>
             <Link
               href={`/reports/${profile.id}`}
               onClick={(e) => e.stopPropagation()}
               className="mt-3 text-xs text-slate-500 underline hover:text-blue-600"
             >
-              查看家长/学习报告
+              查看学习报告
             </Link>
           </button>
         ))}
@@ -181,9 +168,9 @@ export default function ProfilesPage() {
                 onChange={(e) => setAgeBand(e.target.value as AgeBand)}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
               >
-                <option value="CHILD">小学（7–12 岁 · 自动启用小学主题）</option>
-                <option value="TEEN">初高中（13–17 岁 · 青年主题）</option>
-                <option value="YOUNG_ADULT">青年（18–30 岁 · 青年主题）</option>
+                <option value="YOUNG_ADULT">青年（大学 / 职场）</option>
+                <option value="ADULT">成人（职场 / 进阶）</option>
+                <option value="TEEN">青少年（初高中）</option>
               </select>
             </div>
 

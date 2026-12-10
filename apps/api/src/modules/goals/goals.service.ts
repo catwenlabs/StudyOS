@@ -13,7 +13,7 @@ import type {
   LearningGoalSummaryDto,
   LearningGraphDto,
 } from "@studyos/protocol";
-import type { AgeBand, EdgeType } from "@studyos/database";
+import type { EdgeType } from "@studyos/database";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AiGatewayService } from "../ai/ai-gateway.service";
 
@@ -58,11 +58,10 @@ export class GoalsService {
     profileId: string,
     input: DiagnoseCourseRequest
   ): Promise<DiagnoseCourseResponse> {
-    const profile = await this.prisma.learnerProfile.findUniqueOrThrow({
+    await this.prisma.learnerProfile.findUniqueOrThrow({
       where: { id: profileId },
+      select: { id: true },
     });
-    const isChild =
-      profile.ageBand === "CHILD" || profile.ageBand === "EARLY_CHILDHOOD";
     const learnerTurns = input.history.filter((h) => h.role === "learner").length;
     const mustFinishNow = learnerTurns >= 2;
 
@@ -80,16 +79,14 @@ export class GoalsService {
         temperature: 0.4,
         fastInteractive: true,
         systemPrompt: [
-          "你是 StudyOS 的课前摸底导师。目标是在 1~2 轮轻松对话内摸清学习者的真实基础、前置缺口和学习目的，以便为他量身定制课程路径。",
-          "不要让用户选「初级/中级/高级」这种冷冰冰的档位，而是用温暖自然、贴合该学科的问题来聊。",
-          isChild
-            ? "当前学习者是小学儿童，语气亲切活泼，问题极简，给 3 个可爱短选项。"
-            : "当前学习者是青年，问题直击要害且轻松无压力，给 3~4 个快捷回复选项（用户也可以自己打字）。",
-          "【核心原则】如果从对话中判断用户基础比较薄弱（如忘光前置知识、零基础、怕公式），必须在 teachingStyleDirective 中明确要求：全程尽量使用口语化、生活化、接地气的表达和日常例子，严禁一上来甩晦涩公式和术语，先建直觉再逐步拆解符号。",
+          "你是 StudyOS 的课前摸底导师。StudyOS 默认帮助成年人快速建立陌生领域的「大而全核心知识框架」，不一开始陷入繁琐细节（细节留待后续章节细化）。",
+          "你的目标是在 1~2 轮轻松对话内摸清学习者对该领域的熟悉程度与关注视角，以便定制最合适的全景框架与讲解风格。",
+          "不要让用户选「初级/中级/高级」这种冷冰冰的档位，而是用自然、直击要害的问题来聊，并提供 3~4 个快捷回复选项（用户也可以自己打字）。",
+          "【核心原则】如果从对话中判断用户对该领域完全陌生或基础较薄弱，必须在 teachingStyleDirective 中明确要求：全程尽量使用口语化、生活化的表达与熟悉行业类比，先建立全局直觉和模块边界，严禁一上来堆砌晦涩术语和复杂公式。",
           mustFinishNow
             ? "当前已经聊完 2 轮，你【必须】把 readyToDesign 设为 true，并给出 foundationSummary 和 teachingStyleDirective。"
-            : "如果第 1 轮回答已经非常明确（例如明确说明完全零基础或已有扎实背景），也可以直接把 readyToDesign 设为 true；否则最多再追问 1 个具体的小直觉问题。",
-          '严格返回 JSON：{ "readyToDesign": true/false, "tutorMessage": "发给用户的简短自然回复（50-100字）", "quickChoices": ["快捷选项1", "快捷选项2", "快捷选项3"], "foundationSummary": "readyToDesign为true时总结学习者基础，否则null", "isWeakFoundation": true/false, "teachingStyleDirective": "readyToDesign为true时写给课程设计和课堂老师的教学风格指令，否则null" }',
+            : "如果第 1 轮回答已经非常明确（例如明确说明完全零基础或已有背景），也可以直接把 readyToDesign 设为 true；否则最多再追问 1 个聚焦视角的问题。",
+          '严格返回 JSON：{ "readyToDesign": true/false, "tutorMessage": "发给用户的简短自然回复（50-100字）", "quickChoices": ["快捷选项1", "快捷选项2", "快捷选项3"], "foundationSummary": "readyToDesign为true时总结学习者基础，否则null", "isWeakFoundation": true/false, "teachingStyleDirective": "readyToDesign为true时写给框架设计和课堂导师的教学风格指令，否则null" }',
         ].join("\n"),
         userPrompt: [
           `学习者想学的主题：${input.title}`,
@@ -176,8 +173,9 @@ export class GoalsService {
     profileId: string,
     input: CreateGoalRequest
   ): Promise<LearningGraphDto> {
-    const profile = await this.prisma.learnerProfile.findUniqueOrThrow({
+    await this.prisma.learnerProfile.findUniqueOrThrow({
       where: { id: profileId },
+      select: { id: true },
     });
 
     // Cross-goal lightweight reuse: read learner's previously mastered nodes
@@ -197,7 +195,6 @@ export class GoalsService {
       objective: input.objective?.trim(),
       targetLevel: input.targetLevel?.trim(),
       diagnosticContext: input.diagnosticContext?.trim(),
-      ageBand: profile.ageBand,
       priorMasteredTitles,
     });
 
@@ -209,11 +206,11 @@ export class GoalsService {
           objective:
             input.objective?.trim() ||
             generated.objective ||
-            `从零系统掌握「${input.title.trim()}」核心知识并能独立应用`,
+            `快速建立「${input.title.trim()}」大而全的核心知识框架体系，掌握全景脉络与关键边界`,
           targetLevel:
             input.targetLevel?.trim() ||
             generated.targetLevel ||
-            (profile.ageBand === "CHILD" ? "能用自己的话讲清楚并完成闯关" : "能够独立分析真实案例"),
+            "建立统一框架认知，听懂核心行话并知道如何按需深挖细节",
           diagnosticContext: input.diagnosticContext?.trim() || null,
         },
       });
@@ -375,10 +372,10 @@ export class GoalsService {
       throw new BadRequestException("已经是最细粒度知识点，不能再继续拆分");
     }
 
-    // Guardrail 3: max 30 nodes per learning graph
-    if (goal.nodes.length >= 30) {
+    // Guardrail 3: max 60 nodes per learning graph so learners can drill down into multiple framework pillars
+    if (goal.nodes.length >= 60) {
       throw new BadRequestException(
-        "当前学习图谱节点已达上限（30 个），建议先专注学习或新建专项主题"
+        "当前知识图谱节点已达上限（60 个），建议先聚焦已展开章节或新建专项主题"
       );
     }
 
@@ -387,7 +384,6 @@ export class GoalsService {
       goalTitle: goal.title,
       parentTitle: parent.title,
       parentSummary: parent.summary,
-      ageBand: goal.profile.ageBand,
     });
 
     const baseIndex = goal.nodes.length;
@@ -522,11 +518,8 @@ export class GoalsService {
     objective?: string;
     targetLevel?: string;
     diagnosticContext?: string;
-    ageBand: AgeBand;
     priorMasteredTitles: string[];
   }): Promise<DesignedCoursePayload> {
-    const isChild =
-      input.ageBand === "CHILD" || input.ageBand === "EARLY_CHILDHOOD";
     try {
       const { data } = await this.ai.chatJson<DesignedCoursePayload>({
         accountId: input.accountId,
@@ -534,25 +527,24 @@ export class GoalsService {
         temperature: 0.4,
         fastInteractive: true,
         systemPrompt: [
-          "你是 StudyOS 的私人课程设计师。你的核心职责是先为学习者设计一门循序渐进的完整课程：",
-          "1. 明确整门课的课程总目标（objective）和学完后能达到的实际能力（targetLevel）；",
-          "2. 规划 8 到 10 节由浅入深的课时（lessons），每一节必须写清楚：这节课具体学什么、学完能理解或解决什么问题；",
-          "3. 如果课前摸底显示学习者基础较薄弱，前 2~3 课必须安排生活化直觉入门和必备前置概念铺垫，课时标题和简介必须口语化、接地气，避免一上来就抛出抽象公式和吓人的学术术语；",
-          "4. 最后顺带标出课时之间的前后衔接与关联关系（overviewLinks），仅供学习者在总览图谱中检视全貌。",
-          isChild
-            ? "当前学习者是小学儿童（7–12 岁），课时标题要生动有趣、每节只聚焦一个生活化小主题。"
-            : "当前学习者是青年，根据其摸底基础动态决定起步深浅，从直觉理解逐步过渡到实战应用。",
-          '严格返回 JSON：{ "objective": "课程总目标", "targetLevel": "学完能达到的能力", "lessons": [{ "key": "l1", "title": "课时标题", "summary": "本节学习内容与验收目标（40-80字）", "difficulty": 1-5 }], "overviewLinks": [{ "from": "l1", "to": "l2", "type": "PREREQUISITE" | "RELATED", "label": "简短关系词" }] }',
+          "你是 StudyOS 的领域框架架构师。你的核心使命是帮助成年人快速了解一个不熟悉的行业或学科，建立「大而全、结构清晰、不陷入细枝末节」的统一核心知识框架体系（具体细节留给用户后续按需点击“章节细化”展开）。",
+          "请严格遵循以下框架设计原则：",
+          "1. 明确整套框架的总目标（objective：建立怎样的全局认知）和学完主干框架后能达到的视野水平（targetLevel）；",
+          "2. 规划 8 到 12 个覆盖全貌的核心支柱章节（lessons），力求 MECE（相互独立、完全穷尽），通常应涵盖：领域定位与核心问题、底层原理/基础架构、核心细分模块或主流流派、关键流程与产业链/生态协作、典型应用场景与核心权衡、主流方法/工具/标准、常见误区/边界与前沿演进；",
+          "3. 每一节的 summary 必须讲清：这个模块在全局框架中扮演什么角色、解决什么问题、学完能建立什么关键认知（40-80字）；避免过早扎进琐碎实现细节或纯推导；",
+          "4. 如果课前摸底显示用户基础薄弱，标题和简介必须保持通俗直白、去黑话，用直观表达呈现全景结构；",
+          "5. 用 overviewLinks 清晰标出各支柱之间的前置依赖（PREREQUISITE）与横向协同/对照关系（RELATED），形成一张完整的知识地图。",
+          '严格返回 JSON：{ "objective": "全景框架总目标", "targetLevel": "学完框架能达到的认知视野", "lessons": [{ "key": "l1", "title": "框架模块标题", "summary": "该模块在全局中的定位、核心问题与认知收获（40-80字）", "difficulty": 1-5 }], "overviewLinks": [{ "from": "l1", "to": "l2", "type": "PREREQUISITE" | "RELATED", "label": "简短关系词" }] }',
         ].join("\n"),
         userPrompt: [
-          `想学的主题：${input.title}`,
-          input.objective ? `学习者期望目标：${input.objective}` : "",
-          input.targetLevel ? `期望达到水平：${input.targetLevel}` : "",
+          `想建立框架的领域/主题：${input.title}`,
+          input.objective ? `学习者关注目标：${input.objective}` : "",
+          input.targetLevel ? `期望达到视野：${input.targetLevel}` : "",
           input.diagnosticContext
-            ? `【课前摸底结论（请严格据此定制路径与深浅）】\n${input.diagnosticContext}`
+            ? `【课前摸底结论（请据此调整语言通俗度与切入视角）】\n${input.diagnosticContext}`
             : "",
           input.priorMasteredTitles.length
-            ? `学习者此前在其他课程已掌握的内容（可跳过重复入门、直接衔接）：${input.priorMasteredTitles.join("、")}`
+            ? `学习者此前在其他主题已掌握的内容（可直接衔接、减少重复铺垫）：${input.priorMasteredTitles.join("、")}`
             : "",
         ]
           .filter(Boolean)
@@ -578,7 +570,7 @@ export class GoalsService {
       this.logger.warn(`Course syllabus demo fallback for "${input.title}"`);
     }
 
-    return this.buildFallbackCourse(input.title, isChild);
+    return this.buildFallbackCourse(input.title);
   }
 
   private async generateSubNodes(input: {
@@ -586,7 +578,6 @@ export class GoalsService {
     goalTitle: string;
     parentTitle: string;
     parentSummary: string;
-    ageBand: AgeBand;
   }): Promise<Array<{ title: string; summary: string }>> {
     try {
       const { data } = await this.ai.chatJson<{
@@ -597,8 +588,8 @@ export class GoalsService {
         temperature: 0.4,
         fastInteractive: true,
         systemPrompt:
-          '你是 StudyOS 知识图谱细分引擎。请将指定知识节点拆分为 3 个更细颗粒度的循序渐进子节点。返回 JSON：{ "nodes": [{ "title": "...", "summary": "..." }] }',
-        userPrompt: `所属主题：${input.goalTitle}\n待细分节点：${input.parentTitle}\n简介：${input.parentSummary}\n年龄段：${input.ageBand}`,
+          '你是 StudyOS 章节细节深挖引擎。主干节点负责建立全局框架，现在学习者选择对指定框架模块进行细化深挖。请将其拆分为 3 个由浅入深、聚焦具体原理/关键机制/实战细节的子章节。返回 JSON：{ "nodes": [{ "title": "...", "summary": "..." }] }',
+        userPrompt: `所属领域框架：${input.goalTitle}\n待细化的框架模块：${input.parentTitle}\n模块简介：${input.parentSummary}`,
       });
       if (Array.isArray(data.nodes) && data.nodes.length > 0) {
         return data.nodes.slice(0, 4);
@@ -613,75 +604,44 @@ export class GoalsService {
 
     return [
       {
-        title: `${input.parentTitle} · 核心直觉`,
-        summary: `用生活案例建立对「${input.parentTitle}」的第一直觉。`,
+        title: `${input.parentTitle} · 核心原理拆解`,
+        summary: `深入拆解「${input.parentTitle}」背后的底层机制与关键要素。`,
       },
       {
-        title: `${input.parentTitle} · 关键机制`,
-        summary: `拆解「${input.parentTitle}」背后的核心因果与边界条件。`,
+        title: `${input.parentTitle} · 关键细节与权衡`,
+        summary: `剖析「${input.parentTitle}」在实践中的核心参数、取舍与常见坑点。`,
       },
       {
-        title: `${input.parentTitle} · 实战应用`,
-        summary: `在真实场景中独立运用「${input.parentTitle}」解决问题。`,
+        title: `${input.parentTitle} · 真实案例深挖`,
+        summary: `结合具体行业案例，掌握「${input.parentTitle}」的落地应用与判断方法。`,
       },
     ];
   }
 
-  private buildFallbackCourse(
-    title: string,
-    isChild: boolean
-  ): DesignedCoursePayload {
-    if (isChild) {
-      return {
-        objective: `通过 8 节趣味互动课，让孩子从生活现象轻松搞懂「${title}」`,
-        targetLevel: "能用自己的话讲给家人听，并独立完成生活中的小应用",
-        lessons: [
-          { key: "l1", title: `初识${title}`, summary: `本节学习：从身边的有趣现象认识「${title}」是什么、有什么用。`, difficulty: 1 },
-          { key: "l2", title: `发现${title}的小规律`, summary: `本节学习：通过小故事总结「${title}」最核心的一两条规律。`, difficulty: 1 },
-          { key: "l3", title: `动手玩转${title}`, summary: `本节学习：在生活小场景里亲手选一选、试一试怎么用。`, difficulty: 2 },
-          { key: "l4", title: `避开最容易踩的小坑`, summary: `本节学习：辨别关于「${title}」最容易搞混的两个想法。`, difficulty: 2 },
-          { key: "l5", title: `把知识串成故事`, summary: `本节学习：把前面学到的小规律连起来，看懂完整过程。`, difficulty: 3 },
-          { key: "l6", title: `生活中的大用处`, summary: `本节学习：看看科学家和大人是怎么用「${title}」解决实际问题的。`, difficulty: 3 },
-          { key: "l7", title: `轮到你当小老师`, summary: `本节学习：用自己的话把「${title}」讲给 AI 小助手听，检验真懂。`, difficulty: 4 },
-          { key: "l8", title: `毕业综合小挑战`, summary: `本节学习：综合运用全部所学，完成一次趣味闯关验收！`, difficulty: 4 },
-        ],
-        overviewLinks: [
-          { from: "l1", to: "l2", type: "PREREQUISITE", label: "先修" },
-          { from: "l2", to: "l3", type: "PREREQUISITE", label: "练习" },
-          { from: "l2", to: "l4", type: "PREREQUISITE", label: "辨析" },
-          { from: "l3", to: "l5", type: "PREREQUISITE", label: "串联" },
-          { from: "l4", to: "l5", type: "PREREQUISITE", label: "串联" },
-          { from: "l5", to: "l6", type: "PREREQUISITE", label: "应用" },
-          { from: "l6", to: "l7", type: "PREREQUISITE", label: "复述" },
-          { from: "l7", to: "l8", type: "PREREQUISITE", label: "通关" },
-          { from: "l3", to: "l6", type: "RELATED", label: "生活呼应" },
-        ],
-      };
-    }
-
+  private buildFallbackCourse(title: string): DesignedCoursePayload {
     return {
-      objective: `通过 8 节循序渐进的互动课，从零建立「${title}」的完整认知并能独立分析真实问题`,
-      targetLevel: "能脱稿讲清核心原理，并对陌生案例做出合理判断",
+      objective: `通过 8 大核心模块快速建立「${title}」的大而全知识框架，看清全景脉络与关键边界（细节可随时按章节细化深挖）`,
+      targetLevel: "建立统一领域心智模型，听懂核心概念与行话，明确后续深挖方向",
       lessons: [
-        { key: "l1", title: `${title}到底在解决什么问题`, summary: `本节学习：建立对「${title}」的整体直觉，明确它要解决的核心矛盾与适用范围。`, difficulty: 1 },
-        { key: "l2", title: `必须先懂的核心基础概念`, summary: `本节学习：用通俗类比掌握「${title}」最底层的 3 个基础概念，扫清术语障碍。`, difficulty: 1 },
-        { key: "l3", title: `核心运行机制与因果链`, summary: `本节学习：推导「${title}」内部的运作逻辑，搞清楚“为什么会这样”。`, difficulty: 2 },
-        { key: "l4", title: `决定结果的关键变量`, summary: `本节学习：拆解影响结果变化的核心因素，学会判断变量变动带来的连锁反应。`, difficulty: 2 },
-        { key: "l5", title: `最容易混淆的概念边界`, summary: `本节学习：对比相似概念与常见误区，建立清晰的判断边界。`, difficulty: 3 },
-        { key: "l6", title: `经典分析方法与实战框架`, summary: `本节学习：掌握分析「${title}」问题的标准思考步骤与常用模型。`, difficulty: 3 },
-        { key: "l7", title: `反例、例外与失效条件`, summary: `本节学习：通过反直觉案例理解理论何时失效，避免生搬硬套。`, difficulty: 4 },
-        { key: "l8", title: `真实案例综合分析验收`, summary: `本节学习：独立剖析一个真实复杂案例，完成从“听懂”到“会用”的闭环验收。`, difficulty: 4 },
+        { key: "l1", title: `${title}全景定位与核心问题`, summary: `框架定位：搞清「${title}」诞生背景、解决的核心矛盾以及在整个行业/学科版图中的位置。`, difficulty: 1 },
+        { key: "l2", title: `底层基石与核心概念体系`, summary: `框架定位：梳理支撑「${title}」的最核心 3–5 个基础概念与专业术语，打通阅读和交流障碍。`, difficulty: 1 },
+        { key: "l3", title: `系统架构与核心支柱模块`, summary: `框架定位：鸟瞰「${title}」由哪几大核心子系统/模块构成，以及它们之间如何分工协作。`, difficulty: 2 },
+        { key: "l4", title: `核心运行机制与关键链路`, summary: `框架定位：串起从输入到输出的主流程，理解「${title}」内部最关键的因果链条。`, difficulty: 2 },
+        { key: "l5", title: `主流流派、技术路线与权衡`, summary: `框架定位：对比「${title}」领域常见的不同方法/路线，明白各自的优缺点与适用条件。`, difficulty: 3 },
+        { key: "l6", title: `典型应用场景与行业生态`, summary: `框架定位：看清「${title}」在真实世界的主要落地场景、上下游角色与价值闭环。`, difficulty: 3 },
+        { key: "l7", title: `常见误区、瓶颈与失效边界`, summary: `框架定位：识别外行最容易混淆的概念与系统瓶颈，明确什么时候该用、什么时候不该用。`, difficulty: 4 },
+        { key: "l8", title: `前沿演进与全局复盘地图`, summary: `框架定位：梳理「${title}」的演进趋势与未来方向，把前面模块串成一张完整的个人知识地图。`, difficulty: 4 },
       ],
       overviewLinks: [
-        { from: "l1", to: "l2", type: "PREREQUISITE", label: "入门" },
-        { from: "l2", to: "l3", type: "PREREQUISITE", label: "原理" },
-        { from: "l2", to: "l5", type: "PREREQUISITE", label: "辨析" },
-        { from: "l3", to: "l4", type: "PREREQUISITE", label: "深化" },
-        { from: "l4", to: "l6", type: "PREREQUISITE", label: "方法" },
+        { from: "l1", to: "l2", type: "PREREQUISITE", label: "基础" },
+        { from: "l2", to: "l3", type: "PREREQUISITE", label: "结构" },
+        { from: "l3", to: "l4", type: "PREREQUISITE", label: "流转" },
+        { from: "l4", to: "l5", type: "PREREQUISITE", label: "权衡" },
+        { from: "l3", to: "l6", type: "PREREQUISITE", label: "落地" },
         { from: "l5", to: "l7", type: "PREREQUISITE", label: "边界" },
-        { from: "l6", to: "l8", type: "PREREQUISITE", label: "实战" },
-        { from: "l7", to: "l8", type: "PREREQUISITE", label: "纠偏" },
-        { from: "l4", to: "l7", type: "RELATED", label: "条件反转" },
+        { from: "l6", to: "l8", type: "PREREQUISITE", label: "演进" },
+        { from: "l7", to: "l8", type: "PREREQUISITE", label: "复盘" },
+        { from: "l5", to: "l6", type: "RELATED", label: "选型映射" },
       ],
     };
   }

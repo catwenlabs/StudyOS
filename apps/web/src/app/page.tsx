@@ -235,10 +235,8 @@ export default function HomePage() {
     );
   }
 
-  const isChildTheme = activeProfile.uiTheme === "CHILD";
-
   return (
-    <div data-theme={activeProfile.uiTheme} className="min-h-screen">
+    <div data-theme="YOUTH" className="min-h-screen">
       <header className="sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-2.5">
@@ -246,7 +244,7 @@ export default function HomePage() {
               StudyOS
             </Link>
             <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent)]">
-              {isChildTheme ? "小学模式" : "青年模式"}
+              框架学习
             </span>
           </div>
 
@@ -357,14 +355,10 @@ export default function HomePage() {
         {/* Quick Goal Creator */}
         <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs sm:p-8">
           <h1 className="text-2xl font-semibold">
-            {isChildTheme
-              ? `嗨，${activeProfile.name}！今天想探索什么新知识？`
-              : `${activeProfile.name}，今天想系统攻克哪个领域？`}
+            {activeProfile.name}，今天想快速建立哪个领域的知识框架？
           </h1>
           <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-            {isChildTheme
-              ? "输入你想学的主题（比如：恐龙世界、小学分数、太阳系），AI 小伙伴马上带你开课！"
-              : "输入任何陌生主题（如：宏观经济学、债券定价、TypeScript），AI 导师会立刻为你规划路线并直接开始第一节互动课。"}
+            输入任何不熟悉的行业或学科（如：宏观经济学、芯片制造、债券定价），AI 会先为你建立大而全的核心框架体系，细节可随时按章节细化深挖。
           </p>
 
           <form onSubmit={onCreateGoal} className="mt-5 grid gap-3 sm:grid-cols-12">
@@ -373,18 +367,14 @@ export default function HomePage() {
               required
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
-              placeholder={
-                isChildTheme
-                  ? "想学什么？例如：分数的秘密 / 太阳系探险"
-                  : "想学什么？例如：宏观经济学 / 债券与利率风险"
-              }
+              placeholder="想建立框架的领域？例如：宏观经济学 / 芯片制造 / 债券定价"
               className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-4 py-3 text-sm outline-none focus:border-[var(--accent)] sm:col-span-5"
             />
             <input
               type="text"
               value={newObjective}
               onChange={(e) => setNewObjective(e.target.value)}
-              placeholder="希望达到什么程度？（可选）"
+              placeholder="重点关注视角或目标？（可选）"
               className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-4 py-3 text-sm outline-none focus:border-[var(--accent)] sm:col-span-5"
             />
             <button
@@ -392,7 +382,7 @@ export default function HomePage() {
               disabled={creatingGoal}
               className="rounded-xl bg-[var(--accent)] px-4 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50 sm:col-span-2"
             >
-              {creatingGoal ? "正在备课..." : isChildTheme ? "开始上课！" : "开始学习"}
+              {creatingGoal ? "构建框架中..." : "生成框架"}
             </button>
           </form>
 
@@ -406,9 +396,7 @@ export default function HomePage() {
         {/* Continue Learning & Today's Reviews */}
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs">
-            <h2 className="text-base font-semibold">
-              {isChildTheme ? "🚀 继续上次冒险" : "继续上次学习"}
-            </h2>
+            <h2 className="text-base font-semibold">继续上次学习</h2>
             {activeSessions.length === 0 ? (
               <p className="mt-3 text-sm text-[var(--text-secondary)]">
                 暂无进行中的微课堂，在下方选择一个学习图谱开始吧。
@@ -438,9 +426,7 @@ export default function HomePage() {
           </section>
 
           <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs">
-            <h2 className="text-base font-semibold">
-              {isChildTheme ? "⭐ 今日记忆小巩固" : "今日待复习（3 分钟快测）"}
-            </h2>
+            <h2 className="text-base font-semibold">今日待复习（3 分钟快测）</h2>
             {todayReviews.length === 0 ? (
               <p className="mt-3 text-sm text-[var(--text-secondary)]">
                 今天没有到期复习的知识点，继续探索新内容吧！
@@ -477,9 +463,7 @@ export default function HomePage() {
         {/* Goals List */}
         <section>
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-semibold">
-              {isChildTheme ? "📚 我的学习课程" : "我的课程"}
-            </h2>
+            <h2 className="text-lg font-semibold">我的知识框架</h2>
             <span className="text-xs text-[var(--text-secondary)]">
               共 {goals.length} 个主题
             </span>
