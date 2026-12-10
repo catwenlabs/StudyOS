@@ -21,6 +21,7 @@ import type {
   TodayReviewNodeDto,
   UpdateHabitProfileRequest,
   UpdateLlmSettingsRequest,
+  UpdateProfileRequest,
 } from "@studyos/protocol";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
@@ -310,6 +311,11 @@ export const api = {
   createProfile: (body: CreateProfileRequest) =>
     request<LearnerProfileDto>("/profiles", {
       method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateProfile: (profileId: string, body: UpdateProfileRequest) =>
+    request<LearnerProfileDto>(`/profiles/${profileId}`, {
+      method: "PATCH",
       body: JSON.stringify(body),
     }),
   deleteProfile: (profileId: string) =>

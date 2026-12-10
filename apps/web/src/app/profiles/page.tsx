@@ -22,9 +22,11 @@ export default function ProfilesPage() {
   const [profiles, setProfiles] = useState<LearnerProfileDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [avatar, setAvatar] = useState("🎓");
   const [ageBand, setAgeBand] = useState<AgeBand>("YOUNG_ADULT");
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function loadProfiles() {
@@ -51,16 +53,62 @@ export default function ProfilesPage() {
     router.push("/");
   }
 
-  async function onCreate(e: React.FormEvent) {
-    e.preventDefault();
+  function openCreateForm() {
+    setEditingProfileId(null);
+    setName("");
+    setAvatar("🎓");
+    setAgeBand("YOUNG_ADULT");
     setError(null);
+    setShowForm(true);
+  }
+
+  function openEditForm(profile: LearnerProfileDto) {
+    setEditingProfileId(profile.id);
+    setName(profile.name);
+    setAvatar(profile.avatar);
+    setAgeBand(
+      profile.ageBand === "CHILD" || profile.ageBand === "EARLY_CHILDHOOD"
+        ? "YOUNG_ADULT"
+        : profile.ageBand
+    );
+    setError(null);
+    setShowForm(true);
+  }
+
+  async function onSubmitForm(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setError("用户名不能为空");
+      return;
+    }
+    setError(null);
+    setSaving(true);
     try {
-      const created = await api.createProfile({ name, avatar, ageBand });
-      setProfiles((prev) => [...prev, created]);
+      if (editingProfileId) {
+        const updated = await api.updateProfile(editingProfileId, {
+          name: trimmedName,
+          avatar,
+          ageBand,
+        });
+        setProfiles((prev) =>
+          prev.map((p) => (p.id === updated.id ? updated : p))
+        );
+      } else {
+        const created = await api.createProfile({
+          name: trimmedName,
+          avatar,
+          ageBand,
+        });
+        setProfiles((prev) => [...prev, created]);
+      }
       setName("");
+      setEditingProfileId(null);
       setShowForm(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "创建失败");
+      setError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -74,6 +122,15 @@ export default function ProfilesPage() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-4xl flex-col justify-center px-6 py-12">
+      <div className="mb-6">
+        <Link
+          href="/"
+          className="text-sm text-slate-500 hover:text-slate-900"
+        >
+          ← 返回首页
+        </Link>
+      </div>
+
       <div className="text-center">
         <p className="text-sm font-medium text-blue-600">StudyOS 学习空间</p>
         <h1 className="mt-2 text-3xl font-semibold text-slate-900">
@@ -86,10 +143,10 @@ export default function ProfilesPage() {
 
       <div className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
         {profiles.map((profile) => (
-          <button
+          <div
             key={profile.id}
             onClick={() => selectProfile(profile.id)}
-            className="group flex flex-col items-center rounded-2xl border border-slate-200 bg-white p-6 text-center transition hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-md"
+            className="group flex cursor-pointer flex-col items-center rounded-2xl border border-slate-200 bg-white p-6 text-center transition hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-md"
           >
             <span className="text-5xl">{profile.avatar}</span>
             <span className="mt-4 text-base font-semibold text-slate-900">
@@ -98,18 +155,30 @@ export default function ProfilesPage() {
             <span className="mt-1 text-xs text-slate-500">
               {AGE_LABELS[profile.ageBand]}
             </span>
-            <Link
-              href={`/reports/${profile.id}`}
+            <div
+              className="mt-3 flex items-center gap-3 text-xs"
               onClick={(e) => e.stopPropagation()}
-              className="mt-3 text-xs text-slate-500 underline hover:text-blue-600"
             >
-              查看学习报告
-            </Link>
-          </button>
+              <button
+                type="button"
+                onClick={() => openEditForm(profile)}
+                className="text-blue-600 underline hover:text-blue-800"
+              >
+                修改信息
+              </button>
+              <Link
+                href={`/reports/${profile.id}`}
+                className="text-slate-500 underline hover:text-blue-600"
+              >
+                学习报告
+              </Link>
+            </div>
+          </div>
         ))}
 
         <button
-          onClick={() => setShowForm(true)}
+          type="button"
+          onClick={openCreateForm}
           className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 p-6 text-slate-500 transition hover:border-blue-400 hover:text-blue-600"
         >
           <span className="text-4xl">＋</span>
@@ -120,16 +189,17 @@ export default function ProfilesPage() {
       {showForm && (
         <div className="mx-auto mt-8 w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-semibold text-slate-900">
-            新建学习者档案
+            {editingProfileId ? "修改学习者信息" : "新建学习者档案"}
           </h2>
-          <form onSubmit={onCreate} className="mt-4 space-y-4">
+          <form onSubmit={onSubmitForm} className="mt-4 space-y-4">
             <div>
               <label className="mb-1 block text-sm font-medium text-slate-700">
-                昵称
+                用户名 / 昵称
               </label>
               <input
                 type="text"
                 required
+                maxLength={24}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="例如：小明 / 我自己"
@@ -183,16 +253,20 @@ export default function ProfilesPage() {
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setShowForm(false)}
+                onClick={() => {
+                  setShowForm(false);
+                  setEditingProfileId(null);
+                }}
                 className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50"
               >
                 取消
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                disabled={saving}
+                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
               >
-                保存档案
+                {saving ? "保存中..." : editingProfileId ? "保存修改" : "保存档案"}
               </button>
             </div>
           </form>
