@@ -721,13 +721,19 @@ export class ClassroomService {
     goalId: string,
     currentNodeId: string
   ): Promise<string | null> {
+    const current = await this.prisma.knowledgeNode.findFirst({
+      where: { id: currentNodeId, goalId },
+      select: { orderIndex: true },
+    });
+    if (!current) return null;
+
     const nextNode = await this.prisma.knowledgeNode.findFirst({
       where: {
         goalId,
-        id: { not: currentNodeId },
+        orderIndex: { gt: current.orderIndex },
         status: { in: ["NOT_STARTED", "IN_PROGRESS", "NEEDS_REVIEW"] },
       },
-      orderBy: [{ status: "asc" }, { orderIndex: "asc" }],
+      orderBy: [{ orderIndex: "asc" }],
       select: { id: true },
     });
     return nextNode?.id ?? null;

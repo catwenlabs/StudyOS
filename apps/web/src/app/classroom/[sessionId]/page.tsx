@@ -75,7 +75,7 @@ export default function ClassroomPage({
       const graphRes = await api.getGraph(sessRes.goalId);
       setGraph(graphRes);
 
-      // Derive next recommended node so it persists across page refreshes
+      // Derive next lesson strictly after current node so the last lesson never wraps back to lesson 1
       const currentIdx = graphRes.nodes.findIndex((n) => n.id === sessRes.nodeId);
       const afterCurrent =
         currentIdx >= 0
@@ -83,13 +83,7 @@ export default function ClassroomPage({
               .slice(currentIdx + 1)
               .find((n) => n.status !== "MASTERED" && n.status !== "SKIPPED")
           : null;
-      const anyRemaining = graphRes.nodes.find(
-        (n) =>
-          n.id !== sessRes.nodeId &&
-          n.status !== "MASTERED" &&
-          n.status !== "SKIPPED"
-      );
-      setNextNodeId((afterCurrent ?? anyRemaining)?.id ?? null);
+      setNextNodeId(afterCurrent?.id ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载课堂失败");
     }
