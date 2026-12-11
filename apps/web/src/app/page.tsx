@@ -55,6 +55,19 @@ export default function HomePage() {
   const [diagChoices, setDiagChoices] = useState<string[]>([]);
   const [diagInput, setDiagInput] = useState("");
   const [diagStatusText, setDiagStatusText] = useState<string | null>(null);
+  const [diagStep, setDiagStep] = useState<1 | 2>(1);
+  const [creatingSeconds, setCreatingSeconds] = useState(0);
+
+  useEffect(() => {
+    if (!creatingGoal) {
+      setCreatingSeconds(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setCreatingSeconds((s) => s + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [creatingGoal]);
 
   useEffect(() => {
     async function init() {
@@ -96,7 +109,8 @@ export default function HomePage() {
 
   async function createAndEnterCourse(diagnosticContext?: string) {
     setCreatingGoal(true);
-    setDiagStatusText("正在根据你的基础定制专属课程并准备第 1 课...");
+    setDiagStep(1);
+    setDiagStatusText("正在根据你的基础定制专属课程...");
     setError(null);
     try {
       const graph = await api.createGoal({
@@ -106,6 +120,10 @@ export default function HomePage() {
       });
       const firstNode = graph.nodes[0];
       if (firstNode) {
+        setDiagStep(2);
+        setDiagStatusText(
+          `课程已生成（共 ${graph.nodes.length} 课），正在准备第 1 课...`
+        );
         const session = await api.createOrResumeClassroom({
           nodeId: firstNode.id,
           mode: "LEARN",
@@ -578,14 +596,26 @@ export default function HomePage() {
               ))}
 
               {diagLoading && !diagStatusText && (
-                <div className="text-xs text-[var(--text-secondary)]">
-                  AI 导师正在思考问题...
+                <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                  <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-300 border-t-[var(--accent)]" />
+                  <span>AI 导师正在思考问题...</span>
                 </div>
               )}
 
               {diagStatusText && (
-                <div className="rounded-xl bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800">
-                  ✨ {diagStatusText}
+                <div className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/90 px-4 py-3.5 text-emerald-900">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 text-xs font-medium">
+                      <span className="inline-block h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-emerald-200 border-t-emerald-600" />
+                      <span>{diagStatusText}</span>
+                    </div>
+                    <span className="shrink-0 text-[11px] tabular-nums text-emerald-700">
+                      步骤 {diagStep}/2 · {creatingSeconds}s
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-emerald-200/70">
+                    <div className="animate-indeterminate-bar h-full w-2/5 rounded-full bg-emerald-500" />
+                  </div>
                 </div>
               )}
 
