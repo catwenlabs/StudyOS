@@ -10,16 +10,32 @@ import type {
 } from "@studyos/protocol";
 import { api, getActiveProfileId } from "@/lib/api";
 import { YouthLearningGraph } from "@/components/graph/YouthLearningGraph";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 const STATUS_META: Record<
   KnowledgeNodeDto["status"],
   { label: string; className: string }
 > = {
-  NOT_STARTED: { label: "未开始", className: "bg-slate-100 text-slate-600" },
-  IN_PROGRESS: { label: "学习中", className: "bg-blue-50 text-blue-700" },
-  NEEDS_REVIEW: { label: "需巩固", className: "bg-amber-100 text-amber-800" },
-  MASTERED: { label: "已掌握", className: "bg-emerald-100 text-emerald-700" },
-  SKIPPED: { label: "已跳过", className: "bg-slate-100 text-slate-500" },
+  NOT_STARTED: {
+    label: "未开始",
+    className: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
+  },
+  IN_PROGRESS: {
+    label: "学习中",
+    className: "bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300",
+  },
+  NEEDS_REVIEW: {
+    label: "需巩固",
+    className: "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300",
+  },
+  MASTERED: {
+    label: "已掌握",
+    className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300",
+  },
+  SKIPPED: {
+    label: "已跳过",
+    className: "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400",
+  },
 };
 
 export default function GoalCoursePage({
@@ -210,7 +226,7 @@ export default function GoalCoursePage({
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center text-sm text-slate-500">
+      <main className="flex min-h-screen items-center justify-center text-sm text-[var(--text-secondary)]">
         正在加载课程...
       </main>
     );
@@ -219,8 +235,8 @@ export default function GoalCoursePage({
   if (!graph) {
     return (
       <main className="mx-auto max-w-2xl px-6 py-16 text-center">
-        <p className="text-red-600">{error || "未找到该课程"}</p>
-        <Link href="/" className="mt-4 inline-block text-sm text-blue-600 underline">
+        <p className="text-red-600 dark:text-red-400">{error || "未找到该课程"}</p>
+        <Link href="/" className="mt-4 inline-block text-sm text-[var(--accent)] underline">
           返回首页
         </Link>
       </main>
@@ -251,27 +267,29 @@ export default function GoalCoursePage({
       : 0;
 
   return (
-    <div data-theme="YOUTH" className="min-h-screen">
+    <div className="min-h-screen">
       <header className="border-b border-[var(--border-subtle)] bg-[var(--bg-card)]">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-3">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Link
               href="/"
-              className="text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              className="shrink-0 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
               ← 返回首页
             </Link>
-            <span className="text-slate-300">/</span>
-            <h1 className="text-lg font-semibold">{graph.goal.title}</h1>
+            <span className="text-[var(--border-strong)]">/</span>
+            <h1 className="truncate text-lg font-semibold">{graph.goal.title}</h1>
           </div>
-          <div className="flex items-center gap-3 text-xs text-[var(--text-secondary)]">
-            <span>
+          <div className="flex shrink-0 items-center gap-2 text-xs text-[var(--text-secondary)] sm:gap-3">
+            <span className="hidden sm:inline">
               课程进度 {graph.goal.masteredNodes}/{graph.goal.totalNodes}（{progressPct}%）
             </span>
+            <ThemeToggle variant="cycle" className="sm:hidden" />
+            <ThemeToggle className="hidden sm:inline-flex" />
             <button
               type="button"
               onClick={onDeleteCourse}
-              className="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-600 hover:border-red-300 hover:bg-red-50"
+              className="rounded-lg border border-red-200 bg-[var(--bg-card)] px-2.5 py-1 text-xs font-medium text-red-600 hover:border-red-300 hover:bg-red-50 dark:border-red-900/70 dark:text-red-400 dark:hover:border-red-700 dark:hover:bg-red-950/50"
             >
               删除课程
             </button>
@@ -317,7 +335,7 @@ export default function GoalCoursePage({
                 <button
                   onClick={() => onStartLesson(nextRecommendedNode)}
                   disabled={busyAction !== null}
-                  className="mt-3 w-full rounded-xl bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+                  className="mt-3 w-full rounded-xl bg-[var(--accent-solid)] px-4 py-2.5 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
                 >
                   {busyNodeId === nextRecommendedNode.id && busyAction === "start"
                     ? "正在进入课堂..."
@@ -329,14 +347,14 @@ export default function GoalCoursePage({
         </section>
 
         {graph.priorMasteredHints.length > 0 && (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs text-emerald-900">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-200">
             ✨ AI 备课已自动衔接你此前掌握的概念（{graph.priorMasteredHints.join("、")}
             ），无需重复学习。
           </div>
         )}
 
         {error && (
-          <div className="rounded-xl bg-red-50 px-4 py-2.5 text-sm text-red-600">
+          <div className="rounded-xl bg-red-50 px-4 py-2.5 text-sm text-red-600 dark:bg-red-950/50 dark:text-red-300">
             {error}
           </div>
         )}
@@ -385,9 +403,9 @@ export default function GoalCoursePage({
                 if (depth === 0) topLessonNum += 1;
                 const indentClass =
                   depth === 1
-                    ? "ml-6 border-dashed border-slate-300"
+                    ? "ml-6 border-dashed border-[var(--border-strong)]"
                     : depth >= 2
-                      ? "ml-12 border-dashed border-slate-300"
+                      ? "ml-12 border-dashed border-[var(--border-strong)]"
                       : "border-[var(--border-subtle)]";
 
                 return (
@@ -397,7 +415,7 @@ export default function GoalCoursePage({
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-semibold text-slate-400">
+                        <span className="text-xs font-semibold text-[var(--text-muted)]">
                           {depth === 0 ? `第 ${topLessonNum} 课` : "↳ 细化"}
                         </span>
                           <h3 className="text-base font-semibold text-[var(--text-primary)]">
@@ -409,7 +427,7 @@ export default function GoalCoursePage({
                             {st.label}
                           </span>
                           {node.masteryScore > 0 && (
-                            <span className="text-xs text-slate-500">
+                            <span className="text-xs text-[var(--text-secondary)]">
                               掌握度 {node.masteryScore}%
                             </span>
                           )}
@@ -424,7 +442,7 @@ export default function GoalCoursePage({
                           type="button"
                           onClick={() => onStartLesson(node)}
                           disabled={isBusy}
-                          className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                          className="rounded-xl bg-[var(--accent-solid)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
                         >
                           {isBusy && busyAction === "start"
                             ? "进入中..."
@@ -438,7 +456,7 @@ export default function GoalCoursePage({
                             type="button"
                             onClick={() => onSkip(node)}
                             disabled={isBusy}
-                            className="rounded-xl border border-[var(--border-subtle)] bg-white px-3 py-2 text-xs text-[var(--text-secondary)] hover:border-slate-400 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40"
+                            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-2 text-xs text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:opacity-40"
                           >
                             我已会
                           </button>
@@ -450,7 +468,7 @@ export default function GoalCoursePage({
                             onClick={() => onExpand(node)}
                             disabled={isBusy}
                             title="想深入细节？拆出 3 个原理与实战子章节"
-                            className="rounded-xl border border-[var(--border-subtle)] bg-white px-3 py-2 text-xs text-[var(--text-secondary)] hover:border-slate-400 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40"
+                            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-2 text-xs text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:opacity-40"
                           >
                             {isBusy && busyAction === "expand" ? "细化中..." : "细化章节"}
                           </button>
@@ -461,7 +479,7 @@ export default function GoalCoursePage({
                             type="button"
                             onClick={() => onDeleteSubNode(node)}
                             disabled={isBusy}
-                            className="rounded-xl border border-red-200 bg-white px-3 py-2 text-xs text-red-600 hover:border-red-300 hover:bg-red-50 disabled:opacity-40"
+                            className="rounded-xl border border-red-200 bg-[var(--bg-card)] px-3 py-2 text-xs text-red-600 hover:border-red-300 hover:bg-red-50 disabled:opacity-40 dark:border-red-900/70 dark:text-red-400 dark:hover:border-red-700 dark:hover:bg-red-950/50"
                           >
                             删除
                           </button>
@@ -476,9 +494,9 @@ export default function GoalCoursePage({
           /* Tab 2: Secondary Knowledge Graph View */
           <div className="grid gap-6 lg:grid-cols-12">
             <div className="lg:col-span-8">
-              <div className="mb-3 flex flex-wrap items-center gap-4 text-xs text-slate-500">
+              <div className="mb-3 flex flex-wrap items-center gap-4 text-xs text-[var(--text-secondary)]">
                 <span>实线箭头：前置依赖</span>
-                <span className="text-purple-600">虚线箭头：横向关联</span>
+                <span className="text-purple-600 dark:text-purple-400">虚线箭头：横向关联</span>
                 <span>点击任意节点查看详情或直接进入课堂</span>
               </div>
               <YouthLearningGraph
@@ -512,7 +530,7 @@ export default function GoalCoursePage({
                     <button
                       onClick={() => onStartLesson(selectedNode)}
                       disabled={busyAction !== null}
-                      className="w-full rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                      className="w-full rounded-xl bg-[var(--accent-solid)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
                     >
                       进入课堂
                     </button>

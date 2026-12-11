@@ -6,6 +6,94 @@ import remarkGfm from "remark-gfm";
 import katex from "katex";
 import * as echarts from "echarts";
 import type { TeachingBlock } from "@studyos/protocol";
+import { useIsDarkMode } from "@/components/theme/ThemeProvider";
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function themeAxis(axis: unknown): unknown {
+  if (Array.isArray(axis)) return axis.map(themeAxis);
+  if (!isPlainObject(axis)) return axis;
+  const axisLabel = isPlainObject(axis.axisLabel) ? axis.axisLabel : {};
+  const nameTextStyle = isPlainObject(axis.nameTextStyle) ? axis.nameTextStyle : {};
+  const axisLine = isPlainObject(axis.axisLine) ? axis.axisLine : {};
+  const axisLineStyle = isPlainObject(axisLine.lineStyle) ? axisLine.lineStyle : {};
+  const splitLine = isPlainObject(axis.splitLine) ? axis.splitLine : {};
+  const splitLineStyle = isPlainObject(splitLine.lineStyle) ? splitLine.lineStyle : {};
+
+  return {
+    ...axis,
+    axisLabel: { ...axisLabel, color: "#cbd5e1" },
+    nameTextStyle: { ...nameTextStyle, color: "#cbd5e1" },
+    axisLine: {
+      ...axisLine,
+      lineStyle: { ...axisLineStyle, color: "#475569" },
+    },
+    splitLine: {
+      ...splitLine,
+      lineStyle: { ...splitLineStyle, color: "#263348" },
+    },
+  };
+}
+
+function themeTitleOrLegend(item: unknown, primaryColor: string, subColor?: string): unknown {
+  if (Array.isArray(item)) {
+    return item.map((entry) => themeTitleOrLegend(entry, primaryColor, subColor));
+  }
+  if (!isPlainObject(item)) return item;
+  const textStyle = isPlainObject(item.textStyle) ? item.textStyle : {};
+  const next: Record<string, unknown> = {
+    ...item,
+    textStyle: { ...textStyle, color: primaryColor },
+  };
+  if (subColor && isPlainObject(item.subtextStyle)) {
+    next.subtextStyle = { ...item.subtextStyle, color: subColor };
+  }
+  return next;
+}
+
+function buildThemedChartOption(
+  option: Record<string, unknown>,
+  isDark: boolean
+): Record<string, unknown> {
+  if (!isDark) {
+    return { ...option, backgroundColor: "transparent" };
+  }
+
+  const next: Record<string, unknown> = {
+    ...option,
+    backgroundColor: "transparent",
+    textStyle: {
+      ...(isPlainObject(option.textStyle) ? option.textStyle : {}),
+      color: "#e2e8f0",
+    },
+  };
+
+  if (option.title !== undefined) {
+    next.title = themeTitleOrLegend(option.title, "#f1f5f9", "#94a3b8");
+  }
+  if (option.legend !== undefined) {
+    next.legend = themeTitleOrLegend(option.legend, "#cbd5e1");
+  }
+  if (option.xAxis !== undefined) {
+    next.xAxis = themeAxis(option.xAxis);
+  }
+  if (option.yAxis !== undefined) {
+    next.yAxis = themeAxis(option.yAxis);
+  }
+
+  const tooltip = isPlainObject(option.tooltip) ? option.tooltip : {};
+  const tooltipTextStyle = isPlainObject(tooltip.textStyle) ? tooltip.textStyle : {};
+  next.tooltip = {
+    ...tooltip,
+    backgroundColor: "#0f172a",
+    borderColor: "#334155",
+    textStyle: { ...tooltipTextStyle, color: "#f1f5f9" },
+  };
+
+  return next;
+}
 
 interface BlockRendererProps {
   block: TeachingBlock;
@@ -43,12 +131,12 @@ function MdText({
             <ol className="list-decimal space-y-1 pl-5">{children}</ol>
           ),
           code: ({ children }) => (
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[0.85em] text-slate-800">
+            <code className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[0.85em] text-[var(--text-primary)]">
               {children}
             </code>
           ),
           blockquote: ({ children }) => (
-            <blockquote className="border-l-2 border-slate-300 pl-3 text-slate-600">
+            <blockquote className="border-l-2 border-[var(--border-strong)] pl-3 text-[var(--text-secondary)]">
               {children}
             </blockquote>
           ),
@@ -58,12 +146,12 @@ function MdText({
             </div>
           ),
           th: ({ children }) => (
-            <th className="border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-left font-semibold">
+            <th className="border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-left font-semibold">
               {children}
             </th>
           ),
           td: ({ children }) => (
-            <td className="border border-slate-200 px-2.5 py-1.5">{children}</td>
+            <td className="border border-[var(--border-subtle)] px-2.5 py-1.5">{children}</td>
           ),
         }}
       >
@@ -93,17 +181,17 @@ function FormulaView({
   }
 
   return (
-    <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4">
+    <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 dark:border-indigo-800/70 dark:bg-indigo-950/35">
       {title && (
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-indigo-700">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
           {title}
         </p>
       )}
       <div
-        className="overflow-x-auto py-2 text-center"
+        className="overflow-x-auto py-2 text-center text-[var(--text-primary)]"
         dangerouslySetInnerHTML={{ __html: html }}
       />
-      <MdText content={explanation} className="mt-2 text-sm text-slate-700" />
+      <MdText content={explanation} className="mt-2 text-sm text-[var(--text-secondary)]" />
     </div>
   );
 }
@@ -118,12 +206,16 @@ function ChartView({
   caption?: string;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const isDark = useIsDarkMode();
 
   useEffect(() => {
     if (!containerRef.current) return;
-    const instance = echarts.init(containerRef.current);
+    const instance = echarts.init(
+      containerRef.current,
+      isDark ? "dark" : undefined
+    );
     try {
-      instance.setOption(option);
+      instance.setOption(buildThemedChartOption(option, isDark));
     } catch {
       // ignore malformed chart option safely
     }
@@ -133,18 +225,18 @@ function ChartView({
       window.removeEventListener("resize", onResize);
       instance.dispose();
     };
-  }, [option]);
+  }, [option, isDark]);
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
-      <p className="mb-2 text-sm font-semibold text-slate-900">{title}</p>
+    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
+      <p className="mb-2 text-sm font-semibold text-[var(--text-primary)]">{title}</p>
       <div ref={containerRef} className="h-64 w-full" />
-      {caption && <p className="mt-2 text-xs text-slate-500">{caption}</p>}
+      {caption && <p className="mt-2 text-xs text-[var(--text-secondary)]">{caption}</p>}
     </div>
   );
 }
 
-let mermaidInitialized = false;
+let lastMermaidTheme: "neutral" | "dark" | null = null;
 
 function DiagramView({
   title,
@@ -156,6 +248,7 @@ function DiagramView({
   caption?: string;
 }) {
   const reactId = useId();
+  const isDark = useIsDarkMode();
   const [svg, setSvg] = useState<string | null>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [showSource, setShowSource] = useState(false);
@@ -165,15 +258,16 @@ function DiagramView({
     async function renderDiagram() {
       try {
         const mermaid = (await import("mermaid")).default;
-        if (!mermaidInitialized) {
+        const desiredTheme: "neutral" | "dark" = isDark ? "dark" : "neutral";
+        if (lastMermaidTheme !== desiredTheme) {
           mermaid.initialize({
             startOnLoad: false,
-            theme: "neutral",
+            theme: desiredTheme,
             securityLevel: "strict",
             suppressErrorRendering: true,
             flowchart: { useMaxWidth: true, htmlLabels: true },
           });
-          mermaidInitialized = true;
+          lastMermaidTheme = desiredTheme;
         }
         const safeId = `mmd_${reactId.replace(/[^a-zA-Z0-9]/g, "")}_${Date.now()}`;
         const cleaned = code
@@ -199,16 +293,16 @@ function DiagramView({
     return () => {
       cancelled = true;
     };
-  }, [code, reactId]);
+  }, [code, reactId, isDark]);
 
   return (
-    <div className="rounded-xl border border-indigo-200 bg-white p-4 shadow-xs">
+    <div className="rounded-xl border border-indigo-200 bg-[var(--bg-card)] p-4 shadow-xs dark:border-indigo-800/70">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-slate-900">🗺️ {title}</p>
+        <p className="text-sm font-semibold text-[var(--text-primary)]">🗺️ {title}</p>
         <button
           type="button"
           onClick={() => setShowSource((v) => !v)}
-          className="text-[11px] text-slate-400 hover:text-slate-700"
+          className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
         >
           {showSource ? "隐藏源码" : "源码"}
         </button>
@@ -216,30 +310,30 @@ function DiagramView({
 
       {svg ? (
         <div
-          className="overflow-x-auto rounded-lg bg-slate-50/70 p-3 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full"
+          className="overflow-x-auto rounded-lg bg-[var(--bg-page)] p-3 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full"
           dangerouslySetInnerHTML={{ __html: svg }}
         />
       ) : renderError ? (
-        <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
+        <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
           <p className="font-medium">图解渲染失败，已展示结构文本：</p>
-          <pre className="mt-2 overflow-x-auto whitespace-pre-wrap font-mono text-[11px] text-slate-700">
+          <pre className="mt-2 overflow-x-auto whitespace-pre-wrap font-mono text-[11px] text-[var(--text-primary)]">
             {code}
           </pre>
         </div>
       ) : (
-        <div className="flex h-32 items-center justify-center rounded-lg bg-slate-50 text-xs text-slate-400">
+        <div className="flex h-32 items-center justify-center rounded-lg bg-[var(--bg-page)] text-xs text-[var(--text-muted)]">
           正在生成概念图解...
         </div>
       )}
 
       {showSource && (
-        <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-900 p-3 font-mono text-[11px] text-slate-100">
+        <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-900 p-3 font-mono text-[11px] text-slate-100 dark:border dark:border-[var(--border-subtle)] dark:bg-[#080e1a]">
           {code}
         </pre>
       )}
 
       {caption && (
-        <p className="mt-2.5 text-xs text-slate-500">{caption}</p>
+        <p className="mt-2.5 text-xs text-[var(--text-secondary)]">{caption}</p>
       )}
     </div>
   );
@@ -272,31 +366,31 @@ export function TeachingBlockRenderer({
 
     case "analogy":
       return (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-5">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-5 dark:border-emerald-800/70 dark:bg-emerald-950/35">
           <div className="flex items-center justify-between">
-            <h3 className="text-base font-semibold text-emerald-950">
+            <h3 className="text-base font-semibold text-emerald-950 dark:text-emerald-100">
               💡 {block.title}
             </h3>
-            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/70 dark:text-emerald-200">
               锚点：{block.familiarDomain}
             </span>
           </div>
           <MdText
             content={block.scenario}
-            className="mt-2 text-sm text-emerald-900"
+            className="mt-2 text-sm text-emerald-900 dark:text-emerald-200"
           />
           {block.mappings.length > 0 && (
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               {block.mappings.map((m, idx) => (
                 <div
                   key={idx}
-                  className="flex items-center justify-between rounded-lg bg-white/80 px-3 py-2 text-xs"
+                  className="flex items-center justify-between rounded-lg bg-white/80 px-3 py-2 text-xs dark:bg-[var(--bg-card)]/90"
                 >
-                  <span className="font-medium text-emerald-800">
+                  <span className="font-medium text-emerald-800 dark:text-emerald-300">
                     {m.familiar}
                   </span>
-                  <span className="mx-2 text-slate-400">→</span>
-                  <span className="font-semibold text-slate-800">
+                  <span className="mx-2 text-[var(--text-muted)]">→</span>
+                  <span className="font-semibold text-[var(--text-primary)]">
                     {m.target}
                   </span>
                 </div>
@@ -335,27 +429,27 @@ export function TeachingBlockRenderer({
 
     case "socratic_prompt":
       return (
-        <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-5">
-          <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">
+        <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-5 dark:border-blue-800/70 dark:bg-blue-950/35">
+          <p className="text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
             苏格拉底追问
           </p>
           <MdText
             content={block.question}
-            className="mt-1.5 text-base font-normal text-slate-800"
+            className="mt-1.5 text-base font-normal text-[var(--text-primary)]"
           />
           {block.hint && (
             <div className="mt-3">
               <button
                 type="button"
                 onClick={() => setShowHint((v) => !v)}
-                className="text-xs font-medium text-blue-600 hover:underline"
+                className="text-xs font-medium text-[var(--accent)] hover:underline"
               >
                 {showHint ? "收起提示" : "需要一点提示？"}
               </button>
               {showHint && (
                 <MdText
                   content={block.hint}
-                  className="mt-1.5 rounded-lg bg-white/80 px-3 py-2 text-xs text-slate-600"
+                  className="mt-1.5 rounded-lg bg-white/80 px-3 py-2 text-xs text-[var(--text-secondary)] dark:bg-[var(--bg-card)]/90"
                 />
               )}
             </div>
@@ -365,20 +459,20 @@ export function TeachingBlockRenderer({
 
     case "feynman_check":
       return (
-        <div className="rounded-xl border border-purple-200 bg-purple-50/60 p-5">
+        <div className="rounded-xl border border-purple-200 bg-purple-50/60 p-5 dark:border-purple-800/70 dark:bg-purple-950/35">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wide text-purple-700">
+            <p className="text-xs font-semibold uppercase tracking-wide text-purple-700 dark:text-purple-300">
               费曼检验 · 防伪懂关卡
             </p>
-            <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-medium text-purple-800">
+            <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-medium text-purple-800 dark:bg-purple-900/70 dark:text-purple-200">
               讲给：{block.targetAudience}
             </span>
           </div>
           <MdText
             content={block.prompt}
-            className="mt-2 text-base font-normal text-slate-800"
+            className="mt-2 text-base font-normal text-[var(--text-primary)]"
           />
-          <p className="mt-1 text-xs text-purple-700">
+          <p className="mt-1 text-xs text-purple-700 dark:text-purple-300">
             请在下方输入框用你自己的话解释（单说“懂了”无法通关哦）。
           </p>
         </div>
@@ -408,8 +502,8 @@ export function TeachingBlockRenderer({
       };
 
       return (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-5">
-          <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
+        <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-5 dark:border-amber-800/70 dark:bg-amber-950/30">
+          <p className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
             随堂测验（
             {block.questionType === "single"
               ? "单选"
@@ -420,7 +514,7 @@ export function TeachingBlockRenderer({
           </p>
           <MdText
             content={block.stem}
-            className="mt-1.5 text-base font-normal text-slate-800"
+            className="mt-1.5 text-base font-normal text-[var(--text-primary)]"
           />
           {block.options && block.options.length > 0 && (
             <div className="mt-3 space-y-2">
@@ -434,8 +528,8 @@ export function TeachingBlockRenderer({
                     onClick={() => toggleChoice(opt.id)}
                     className={`flex w-full items-center gap-3 rounded-lg border px-4 py-2.5 text-left text-sm transition ${
                       active
-                        ? "border-amber-500 bg-amber-100/80 font-medium text-amber-950"
-                        : "border-slate-200 bg-white hover:border-amber-300"
+                        ? "border-amber-500 bg-amber-100/80 font-medium text-amber-950 dark:border-amber-400 dark:bg-amber-900/50 dark:text-amber-100"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-amber-300 dark:hover:border-amber-600"
                     }`}
                   >
                     <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-current text-xs">
@@ -449,7 +543,7 @@ export function TeachingBlockRenderer({
                 type="button"
                 disabled={disabled || selectedIds.length === 0}
                 onClick={submitQuiz}
-                className="mt-2 rounded-lg bg-amber-600 px-4 py-2 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-40"
+                className="mt-2 rounded-lg bg-amber-600 px-4 py-2 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-40 dark:hover:bg-amber-500"
               >
                 提交答案
               </button>
@@ -461,15 +555,15 @@ export function TeachingBlockRenderer({
 
     case "story_card":
       return (
-        <div className="rounded-2xl border-2 border-orange-200 bg-gradient-to-br from-amber-50 to-orange-50 p-6 shadow-xs">
+        <div className="rounded-2xl border-2 border-orange-200 bg-gradient-to-br from-amber-50 to-orange-50 p-6 shadow-xs dark:border-orange-800/70 dark:from-amber-950/40 dark:to-orange-950/40">
           <div className="flex items-center gap-3">
             <span className="text-3xl">{block.emoji || "🦊"}</span>
             <div>
-              <p className="text-xs font-semibold text-orange-600">
+              <p className="text-xs font-semibold text-orange-600 dark:text-orange-400">
                 {block.character}
               </p>
               {block.title && (
-                <h3 className="text-lg font-bold text-stone-900">
+                <h3 className="text-lg font-bold text-[var(--text-primary)]">
                   {block.title}
                 </h3>
               )}
@@ -477,7 +571,7 @@ export function TeachingBlockRenderer({
           </div>
           <MdText
             content={block.narration}
-            className="mt-3 text-base text-stone-800"
+            className="mt-3 text-base text-[var(--text-primary)]"
           />
         </div>
       );
@@ -487,13 +581,13 @@ export function TeachingBlockRenderer({
         <div
           className={`rounded-2xl border-2 p-5 ${
             isChildTheme
-              ? "border-orange-300 bg-white"
-              : "border-blue-200 bg-white"
+              ? "border-orange-300 bg-[var(--bg-card)] dark:border-orange-800/70"
+              : "border-blue-200 bg-[var(--bg-card)] dark:border-blue-800/70"
           }`}
         >
           <MdText
             content={block.prompt}
-            className="text-base font-bold text-stone-900"
+            className="text-base font-bold text-[var(--text-primary)]"
           />
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             {block.choices.map((c) => (
@@ -508,7 +602,7 @@ export function TeachingBlockRenderer({
                     selectedChoiceIds: [c.id],
                   })
                 }
-                className="flex items-center gap-3 rounded-xl border-2 border-orange-200 bg-orange-50/50 px-4 py-3.5 text-left text-base font-medium text-stone-900 transition hover:border-orange-400 hover:bg-orange-100/70 active:scale-[0.99] disabled:opacity-50"
+                className="flex items-center gap-3 rounded-xl border-2 border-orange-200 bg-orange-50/50 px-4 py-3.5 text-left text-base font-medium text-[var(--text-primary)] transition hover:border-orange-400 hover:bg-orange-100/70 active:scale-[0.99] disabled:opacity-50 dark:border-orange-800/70 dark:bg-orange-950/35 dark:hover:border-orange-500 dark:hover:bg-orange-900/40"
               >
                 <span className="text-2xl">{c.emoji || "✨"}</span>
                 <span>{c.label}</span>

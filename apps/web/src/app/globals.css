@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
+
 @theme {
   --text-xs: 0.875rem;
   --text-xs--line-height: 1.35rem;
@@ -18,23 +20,33 @@
 }
 
 :root {
+  color-scheme: light;
   --bg-page: #f8fafc;
   --bg-card: #ffffff;
+  --bg-elevated: #f1f5f9;
   --text-primary: #0f172a;
   --text-secondary: #475569;
+  --text-muted: #64748b;
   --accent: #2563eb;
+  --accent-solid: #2563eb;
   --accent-soft: #eff6ff;
   --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
 }
 
-[data-theme="CHILD"] {
-  --bg-page: #fffbeb;
-  --bg-card: #ffffff;
-  --text-primary: #292524;
-  --text-secondary: #78716c;
-  --accent: #f97316;
-  --accent-soft: #ffedd5;
-  --border-subtle: #fed7aa;
+[data-mode="dark"] {
+  color-scheme: dark;
+  --bg-page: #0b1220;
+  --bg-card: #141d2e;
+  --bg-elevated: #1e293b;
+  --text-primary: #f1f5f9;
+  --text-secondary: #a8b8cc;
+  --text-muted: #8b9bb4;
+  --accent: #60a5fa;
+  --accent-solid: #2f6feb;
+  --accent-soft: #172554;
+  --border-subtle: #263348;
+  --border-strong: #384862;
 }
 
 @layer base {
@@ -72,6 +84,10 @@
     filter: brightness(0.96);
   }
 
+  [data-mode="dark"] button:not(:disabled):hover {
+    filter: brightness(1.1);
+  }
+
   button:not(:disabled):active {
     transform: scale(0.98);
   }
@@ -79,6 +95,37 @@
   button:disabled {
     cursor: not-allowed;
   }
+}
+
+/* React Flow dark mode refinements */
+[data-mode="dark"] .react-flow__controls {
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+[data-mode="dark"] .react-flow__controls-button {
+  background-color: var(--bg-card);
+  border-bottom-color: var(--border-subtle);
+  color: var(--text-primary);
+  fill: var(--text-primary);
+}
+
+[data-mode="dark"] .react-flow__controls-button:hover {
+  background-color: var(--bg-elevated);
+}
+
+[data-mode="dark"] .react-flow__minimap {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+[data-mode="dark"] .react-flow__attribution {
+  background-color: rgba(20, 29, 46, 0.8);
+  color: var(--text-muted);
+}
+
+[data-mode="dark"] .react-flow__attribution a {
+  color: var(--text-secondary);
 }
 
 .no-scrollbar::-webkit-scrollbar {

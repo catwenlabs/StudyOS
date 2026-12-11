@@ -17,6 +17,7 @@ import {
   getActiveProfileId,
   setActiveProfileId,
 } from "@/lib/api";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 const STAGE_TEXT: Record<string, string> = {
   DIAGNOSE: "摸底了解",
@@ -247,14 +248,14 @@ export default function HomePage() {
 
   if (loading || !activeProfile || !account) {
     return (
-      <main className="flex min-h-screen items-center justify-center text-sm text-slate-500">
+      <main className="flex min-h-screen items-center justify-center text-sm text-[var(--text-secondary)]">
         正在进入 StudyOS...
       </main>
     );
   }
 
   return (
-    <div data-theme="YOUTH" className="min-h-screen">
+    <div className="min-h-screen">
       <header className="sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-2.5">
@@ -286,6 +287,7 @@ export default function HomePage() {
             <span className="text-xs text-[var(--text-secondary)]">
               配额 {account.todayLlmCalls}/{account.dailyLlmQuota}
             </span>
+            <ThemeToggle />
             <Link
               href="/profiles"
               className="flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-1.5 font-medium transition hover:border-[var(--accent)]"
@@ -306,6 +308,7 @@ export default function HomePage() {
 
           {/* Mobile Right Controls */}
           <div className="flex items-center gap-2 md:hidden">
+            <ThemeToggle variant="cycle" />
             <Link
               href="/profiles"
               className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-page)] px-2.5 py-1 text-xs font-medium"
@@ -350,6 +353,10 @@ export default function HomePage() {
                 模型设置
               </Link>
             </div>
+            <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+              <span className="text-xs text-[var(--text-secondary)]">外观主题</span>
+              <ThemeToggle showLabels />
+            </div>
             <div className="mt-3 flex items-center justify-between text-xs text-[var(--text-secondary)]">
               <span>
                 今日 AI 配额：{account.todayLlmCalls}/{account.dailyLlmQuota}
@@ -357,7 +364,7 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={onLogout}
-                className="font-medium text-red-600"
+                className="font-medium text-red-600 dark:text-red-400"
               >
                 退出登录
               </button>
@@ -395,14 +402,14 @@ export default function HomePage() {
             <button
               type="submit"
               disabled={creatingGoal}
-              className="rounded-xl bg-[var(--accent)] px-4 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50 sm:col-span-2"
+              className="rounded-xl bg-[var(--accent-solid)] px-4 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50 sm:col-span-2"
             >
               {creatingGoal ? "正在备课..." : "开始学习"}
             </button>
           </form>
 
           {error && (
-            <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
+            <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950/50 dark:text-red-300">
               {error}
             </p>
           )}
@@ -451,20 +458,20 @@ export default function HomePage() {
                 {todayReviews.map((r) => (
                   <div
                     key={r.nodeId}
-                    className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50/50 px-4 py-3"
+                    className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50/50 px-4 py-3 dark:border-amber-800/60 dark:bg-amber-950/35"
                   >
                     <div>
-                      <p className="text-sm font-semibold text-slate-900">
+                      <p className="text-sm font-semibold text-[var(--text-primary)]">
                         {r.nodeTitle}
                       </p>
-                      <p className="text-xs text-slate-600">
+                      <p className="text-xs text-[var(--text-secondary)]">
                         {r.goalTitle} · 掌握度 {r.masteryScore}% ·{" "}
                         {r.status === "NEEDS_REVIEW" ? "薄弱待巩固" : "间隔复习到期"}
                       </p>
                     </div>
                     <button
                       onClick={() => startQuickReview(r.nodeId)}
-                      className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600"
+                      className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600 dark:bg-amber-600 dark:hover:bg-amber-500"
                     >
                       3 分钟快测
                     </button>
@@ -509,7 +516,7 @@ export default function HomePage() {
                         <button
                           type="button"
                           onClick={(e) => onDeleteGoal(e, g)}
-                          className="shrink-0 rounded-md px-2 py-0.5 text-xs text-slate-400 hover:bg-red-50 hover:text-red-600"
+                          className="shrink-0 rounded-md px-2 py-0.5 text-xs text-[var(--text-muted)] hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/50 dark:hover:text-red-400"
                         >
                           删除
                         </button>
@@ -527,7 +534,7 @@ export default function HomePage() {
                           {pct}%
                         </span>
                       </div>
-                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
                         <div
                           className="h-full rounded-full bg-[var(--accent)] transition-all"
                           style={{ width: `${pct}%` }}
@@ -544,7 +551,7 @@ export default function HomePage() {
 
       {/* Pre-course 1-minute Diagnostic Modal */}
       {diagOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs dark:bg-black/65">
           <div className="flex max-h-[85vh] w-full max-w-lg flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] shadow-xl">
             <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
               <div>
@@ -568,7 +575,7 @@ export default function HomePage() {
                   type="button"
                   disabled={creatingGoal}
                   onClick={() => setDiagOpen(false)}
-                  className="rounded-lg px-2 py-1 text-sm text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  className="rounded-lg px-2 py-1 text-sm text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                 >
                   ✕
                 </button>
@@ -586,7 +593,7 @@ export default function HomePage() {
                   <div
                     className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
                       item.role === "learner"
-                        ? "rounded-br-sm bg-[var(--accent)] text-white"
+                        ? "rounded-br-sm bg-[var(--accent-solid)] text-white"
                         : "rounded-bl-sm bg-[var(--bg-page)] text-[var(--text-primary)]"
                     }`}
                   >
@@ -597,24 +604,24 @@ export default function HomePage() {
 
               {diagLoading && !diagStatusText && (
                 <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
-                  <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-300 border-t-[var(--accent)]" />
+                  <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-[var(--border-strong)] border-t-[var(--accent)]" />
                   <span>AI 导师正在思考问题...</span>
                 </div>
               )}
 
               {diagStatusText && (
-                <div className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/90 px-4 py-3.5 text-emerald-900">
+                <div className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/90 px-4 py-3.5 text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 text-xs font-medium">
-                      <span className="inline-block h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-emerald-200 border-t-emerald-600" />
+                      <span className="inline-block h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-emerald-200 border-t-emerald-600 dark:border-emerald-800 dark:border-t-emerald-400" />
                       <span>{diagStatusText}</span>
                     </div>
-                    <span className="shrink-0 text-[11px] tabular-nums text-emerald-700">
+                    <span className="shrink-0 text-[11px] tabular-nums text-emerald-700 dark:text-emerald-300">
                       步骤 {diagStep}/2 · {creatingSeconds}s
                     </span>
                   </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-emerald-200/70">
-                    <div className="animate-indeterminate-bar h-full w-2/5 rounded-full bg-emerald-500" />
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-emerald-200/70 dark:bg-emerald-900/70">
+                    <div className="animate-indeterminate-bar h-full w-2/5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
                   </div>
                 </div>
               )}
@@ -626,7 +633,7 @@ export default function HomePage() {
                       key={choice}
                       type="button"
                       onClick={() => submitDiagnosticReply(choice)}
-                      className="rounded-xl border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-left text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 text-left text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
                     >
                       {choice}
                     </button>
@@ -654,7 +661,7 @@ export default function HomePage() {
                 <button
                   type="submit"
                   disabled={diagLoading || !diagInput.trim()}
-                  className="shrink-0 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40"
+                  className="shrink-0 rounded-xl bg-[var(--accent-solid)] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40"
                 >
                   发送
                 </button>

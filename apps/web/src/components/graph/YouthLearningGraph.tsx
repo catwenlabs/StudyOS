@@ -12,6 +12,7 @@ import {
 } from "@xyflow/react";
 import dagre from "dagre";
 import type { KnowledgeEdgeDto, KnowledgeNodeDto } from "@studyos/protocol";
+import { useIsDarkMode } from "@/components/theme/ThemeProvider";
 
 interface YouthLearningGraphProps {
   nodes: KnowledgeNodeDto[];
@@ -21,10 +22,12 @@ interface YouthLearningGraphProps {
   compact?: boolean;
 }
 
-const STATUS_STYLE: Record<
+type StatusStyleMap = Record<
   KnowledgeNodeDto["status"],
   { bg: string; border: string; badge: string; text: string }
-> = {
+>;
+
+const LIGHT_STATUS_STYLE: StatusStyleMap = {
   NOT_STARTED: {
     bg: "#ffffff",
     border: "#cbd5e1",
@@ -57,6 +60,39 @@ const STATUS_STYLE: Record<
   },
 };
 
+const DARK_STATUS_STYLE: StatusStyleMap = {
+  NOT_STARTED: {
+    bg: "#141d2e",
+    border: "#475569",
+    badge: "未开始",
+    text: "#cbd5e1",
+  },
+  IN_PROGRESS: {
+    bg: "#172554",
+    border: "#60a5fa",
+    badge: "学习中",
+    text: "#93c5fd",
+  },
+  NEEDS_REVIEW: {
+    bg: "#451a03",
+    border: "#f59e0b",
+    badge: "需巩固",
+    text: "#fcd34d",
+  },
+  MASTERED: {
+    bg: "#064e3b",
+    border: "#34d399",
+    badge: "已掌握",
+    text: "#6ee7b7",
+  },
+  SKIPPED: {
+    bg: "#1e293b",
+    border: "#64748b",
+    badge: "已跳过",
+    text: "#94a3b8",
+  },
+};
+
 export function YouthLearningGraph({
   nodes,
   edges,
@@ -64,7 +100,10 @@ export function YouthLearningGraph({
   onSelectNode,
   compact = false,
 }: YouthLearningGraphProps) {
+  const isDark = useIsDarkMode();
+
   const { flowNodes, flowEdges } = useMemo(() => {
+    const statusPalette = isDark ? DARK_STATUS_STYLE : LIGHT_STATUS_STYLE;
     const g = new dagre.graphlib.Graph();
     g.setDefaultEdgeLabel(() => ({}));
     g.setGraph({
@@ -87,9 +126,20 @@ export function YouthLearningGraph({
 
     dagre.layout(g);
 
+    const selectedBorder = isDark ? "#60a5fa" : "#2563eb";
+    const selectedShadow = isDark
+      ? "0 0 0 3px rgba(96, 165, 250, 0.28)"
+      : "0 0 0 3px rgba(37, 99, 235, 0.15)";
+    const baseShadow = isDark
+      ? "0 2px 6px rgba(0, 0, 0, 0.35)"
+      : "0 1px 2px rgba(15, 23, 42, 0.06)";
+
     const laidOutNodes: Node[] = nodes.map((n, index) => {
-      const pos = g.node(n.id) ?? { x: (index % 3) * 240, y: Math.floor(index / 3) * 110 };
-      const st = STATUS_STYLE[n.status];
+      const pos = g.node(n.id) ?? {
+        x: (index % 3) * 240,
+        y: Math.floor(index / 3) * 110,
+      };
+      const st = statusPalette[n.status];
       const isSelected = n.id === selectedNodeId;
       return {
         id: n.id,
@@ -98,7 +148,7 @@ export function YouthLearningGraph({
           label: (
             <div className="text-left">
               <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-xs font-semibold text-slate-900">
+                <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
                   {n.title}
                 </span>
               </div>
@@ -106,7 +156,9 @@ export function YouthLearningGraph({
                 <span style={{ color: st.text }} className="font-medium">
                   {st.badge}
                 </span>
-                <span className="text-slate-500">{n.masteryScore}%</span>
+                <span className="text-[var(--text-secondary)]">
+                  {n.masteryScore}%
+                </span>
               </div>
             </div>
           ),
@@ -114,16 +166,21 @@ export function YouthLearningGraph({
         style: {
           width,
           background: st.bg,
-          border: isSelected ? `2.5px solid #2563eb` : `1.5px solid ${st.border}`,
+          border: isSelected
+            ? `2.5px solid ${selectedBorder}`
+            : `1.5px solid ${st.border}`,
           borderRadius: 12,
           padding: "10px 12px",
-          boxShadow: isSelected
-            ? "0 0 0 3px rgba(37, 99, 235, 0.15)"
-            : "0 1px 2px rgba(15, 23, 42, 0.06)",
+          boxShadow: isSelected ? selectedShadow : baseShadow,
           cursor: "pointer",
         },
       };
     });
+
+    const relatedStroke = isDark ? "#a78bfa" : "#8b5cf6";
+    const prereqStroke = isDark ? "#94a3b8" : "#64748b";
+    const labelColor = isDark ? "#cbd5e1" : "#64748b";
+    const labelBg = isDark ? "#0b1220" : "#f8fafc";
 
     const laidOutEdges: Edge[] = edges.map((e) => {
       const isRelated = e.edgeType === "RELATED";
@@ -134,26 +191,28 @@ export function YouthLearningGraph({
         label: e.label ?? undefined,
         animated: false,
         style: isRelated
-          ? { stroke: "#8b5cf6", strokeDasharray: "5 5", strokeWidth: 1.5 }
-          : { stroke: "#64748b", strokeWidth: 1.8 },
-        labelStyle: { fontSize: 10, fill: "#64748b" },
+          ? { stroke: relatedStroke, strokeDasharray: "5 5", strokeWidth: 1.5 }
+          : { stroke: prereqStroke, strokeWidth: 1.8 },
+        labelStyle: { fontSize: 10, fill: labelColor },
+        labelBgStyle: { fill: labelBg, fillOpacity: 0.85 },
         markerEnd: {
           type: MarkerType.ArrowClosed,
-          color: isRelated ? "#8b5cf6" : "#64748b",
+          color: isRelated ? relatedStroke : prereqStroke,
         },
       };
     });
 
     return { flowNodes: laidOutNodes, flowEdges: laidOutEdges };
-  }, [nodes, edges, selectedNodeId, compact]);
+  }, [nodes, edges, selectedNodeId, compact, isDark]);
 
   return (
     <div
-      className={`w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-50/70 ${
+      className={`w-full overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-page)] ${
         compact ? "h-[420px]" : "h-[560px]"
       }`}
     >
       <ReactFlow
+        colorMode={isDark ? "dark" : "light"}
         nodes={flowNodes}
         edges={flowEdges}
         fitView
@@ -163,9 +222,16 @@ export function YouthLearningGraph({
           if (matched) onSelectNode(matched);
         }}
       >
-        <Background gap={18} color="#e2e8f0" />
+        <Background gap={18} color={isDark ? "#263348" : "#e2e8f0"} />
         <Controls />
-        {!compact && <MiniMap zoomable pannable />}
+        {!compact && (
+          <MiniMap
+            zoomable
+            pannable
+            maskColor={isDark ? "rgba(11, 18, 32, 0.72)" : undefined}
+            nodeColor={isDark ? "#334155" : "#cbd5e1"}
+          />
+        )}
       </ReactFlow>
     </div>
   );

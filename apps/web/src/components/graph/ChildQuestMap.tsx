@@ -18,15 +18,15 @@ export function ChildQuestMap({
   onStartNode,
 }: ChildQuestMapProps) {
   return (
-    <div className="rounded-3xl border-2 border-amber-200 bg-gradient-to-b from-amber-50/80 to-orange-50/60 p-6">
+    <div className="rounded-3xl border-2 border-amber-200 bg-gradient-to-b from-amber-50/80 to-orange-50/60 p-6 dark:border-amber-800/70 dark:from-amber-950/40 dark:to-orange-950/35">
       <div className="mb-5 flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-bold text-stone-900">🗺️ 知识闯关冒险地图</h2>
-          <p className="text-xs text-stone-600">
+          <h2 className="text-lg font-bold text-[var(--text-primary)]">🗺️ 知识闯关冒险地图</h2>
+          <p className="text-xs text-[var(--text-secondary)]">
             点亮每一座小岛，收集星星就能通关啦！
           </p>
         </div>
-        <div className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-orange-600 shadow-xs">
+        <div className="rounded-full bg-[var(--bg-card)] px-3 py-1 text-xs font-semibold text-orange-600 shadow-xs dark:text-orange-400">
           已通关 {nodes.filter((n) => n.status === "MASTERED" || n.status === "SKIPPED").length} /{" "}
           {nodes.length}
         </div>
@@ -44,12 +44,12 @@ export function ChildQuestMap({
               onClick={() => onSelectNode(node)}
               className={`cursor-pointer rounded-2xl border-2 p-5 transition hover:-translate-y-0.5 ${
                 isMastered
-                  ? "border-emerald-300 bg-emerald-50/80"
+                  ? "border-emerald-300 bg-emerald-50/80 dark:border-emerald-700/70 dark:bg-emerald-950/45"
                   : node.status === "NEEDS_REVIEW"
-                    ? "border-amber-400 bg-amber-100/60"
+                    ? "border-amber-400 bg-amber-100/60 dark:border-amber-700/70 dark:bg-amber-950/45"
                     : isSelected
-                      ? "border-orange-500 bg-white shadow-md"
-                      : "border-orange-200 bg-white"
+                      ? "border-orange-500 bg-[var(--bg-card)] shadow-md"
+                      : "border-orange-200 bg-[var(--bg-card)] dark:border-orange-800/60"
               }`}
             >
               <div className="flex items-start justify-between">
@@ -57,12 +57,12 @@ export function ChildQuestMap({
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                     isMastered
-                      ? "bg-emerald-100 text-emerald-700"
+                      ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/70 dark:text-emerald-200"
                       : node.status === "IN_PROGRESS"
-                        ? "bg-blue-100 text-blue-700"
+                        ? "bg-blue-100 text-blue-700 dark:bg-blue-900/70 dark:text-blue-200"
                         : node.status === "NEEDS_REVIEW"
-                          ? "bg-amber-200 text-amber-800"
-                          : "bg-stone-100 text-stone-600"
+                          ? "bg-amber-200 text-amber-800 dark:bg-amber-900/70 dark:text-amber-200"
+                          : "bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
                   }`}
                 >
                   {isMastered
@@ -75,10 +75,10 @@ export function ChildQuestMap({
                 </span>
               </div>
 
-              <h3 className="mt-3 text-base font-bold text-stone-900">
+              <h3 className="mt-3 text-base font-bold text-[var(--text-primary)]">
                 {node.title}
               </h3>
-              <p className="mt-1 line-clamp-2 text-xs text-stone-600">
+              <p className="mt-1 line-clamp-2 text-xs text-[var(--text-secondary)]">
                 {node.summary}
               </p>
 

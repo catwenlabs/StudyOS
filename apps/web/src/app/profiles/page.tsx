@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { AgeBand, LearnerProfileDto } from "@studyos/protocol";
 import { api, getAccessToken, setActiveProfileId } from "@/lib/api";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 const AVATARS = ["🎓", "🧑‍💻", "🧠", "🧭", "🚀", "🌟", "📚", "💼"];
 
@@ -114,7 +115,7 @@ export default function ProfilesPage() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center text-sm text-slate-500">
+      <main className="flex min-h-screen items-center justify-center text-sm text-[var(--text-secondary)]">
         正在加载学习者档案...
       </main>
     );
@@ -122,21 +123,22 @@ export default function ProfilesPage() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-4xl flex-col justify-center px-6 py-12">
-      <div className="mb-6">
+      <div className="mb-6 flex items-center justify-between gap-3">
         <Link
           href="/"
-          className="text-sm text-slate-500 hover:text-slate-900"
+          className="text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
         >
           ← 返回首页
         </Link>
+        <ThemeToggle />
       </div>
 
       <div className="text-center">
-        <p className="text-sm font-medium text-blue-600">StudyOS 学习空间</p>
-        <h1 className="mt-2 text-3xl font-semibold text-slate-900">
+        <p className="text-sm font-medium text-[var(--accent)]">StudyOS 学习空间</p>
+        <h1 className="mt-2 text-3xl font-semibold text-[var(--text-primary)]">
           选择学习档案
         </h1>
-        <p className="mt-2 text-sm text-slate-500">
+        <p className="mt-2 text-sm text-[var(--text-secondary)]">
           每个档案拥有独立的学习进度、知识图谱与 AI 习性画像
         </p>
       </div>
@@ -146,13 +148,13 @@ export default function ProfilesPage() {
           <div
             key={profile.id}
             onClick={() => selectProfile(profile.id)}
-            className="group flex cursor-pointer flex-col items-center rounded-2xl border border-slate-200 bg-white p-6 text-center transition hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-md"
+            className="group flex cursor-pointer flex-col items-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-center transition hover:-translate-y-0.5 hover:border-[var(--accent)] hover:shadow-md"
           >
             <span className="text-5xl">{profile.avatar}</span>
-            <span className="mt-4 text-base font-semibold text-slate-900">
+            <span className="mt-4 text-base font-semibold text-[var(--text-primary)]">
               {profile.name}
             </span>
-            <span className="mt-1 text-xs text-slate-500">
+            <span className="mt-1 text-xs text-[var(--text-secondary)]">
               {AGE_LABELS[profile.ageBand]}
             </span>
             <div
@@ -162,13 +164,13 @@ export default function ProfilesPage() {
               <button
                 type="button"
                 onClick={() => openEditForm(profile)}
-                className="text-blue-600 underline hover:text-blue-800"
+                className="text-[var(--accent)] underline hover:opacity-80"
               >
                 修改信息
               </button>
               <Link
                 href={`/reports/${profile.id}`}
-                className="text-slate-500 underline hover:text-blue-600"
+                className="text-[var(--text-secondary)] underline hover:text-[var(--accent)]"
               >
                 学习报告
               </Link>
@@ -179,7 +181,7 @@ export default function ProfilesPage() {
         <button
           type="button"
           onClick={openCreateForm}
-          className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 p-6 text-slate-500 transition hover:border-blue-400 hover:text-blue-600"
+          className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-card)]/60 p-6 text-[var(--text-secondary)] transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
         >
           <span className="text-4xl">＋</span>
           <span className="mt-3 text-sm font-medium">添加学习者</span>
@@ -187,13 +189,13 @@ export default function ProfilesPage() {
       </div>
 
       {showForm && (
-        <div className="mx-auto mt-8 w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900">
+        <div className="mx-auto mt-8 w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-sm">
+          <h2 className="text-lg font-semibold text-[var(--text-primary)]">
             {editingProfileId ? "修改学习者信息" : "新建学习者档案"}
           </h2>
           <form onSubmit={onSubmitForm} className="mt-4 space-y-4">
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">
+              <label className="mb-1 block text-sm font-medium text-[var(--text-primary)]">
                 用户名 / 昵称
               </label>
               <input
@@ -203,12 +205,12 @@ export default function ProfilesPage() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="例如：小明 / 我自己"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500"
+                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">
+              <label className="mb-1 block text-sm font-medium text-[var(--text-primary)]">
                 头像
               </label>
               <div className="flex flex-wrap gap-2">
@@ -219,8 +221,8 @@ export default function ProfilesPage() {
                     onClick={() => setAvatar(item)}
                     className={`rounded-lg border px-3 py-1.5 text-xl ${
                       avatar === item
-                        ? "border-blue-500 bg-blue-50"
-                        : "border-slate-200 bg-white"
+                        ? "border-[var(--accent)] bg-[var(--accent-soft)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-page)]"
                     }`}
                   >
                     {item}
@@ -230,13 +232,13 @@ export default function ProfilesPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">
+              <label className="mb-1 block text-sm font-medium text-[var(--text-primary)]">
                 年龄段
               </label>
               <select
                 value={ageBand}
                 onChange={(e) => setAgeBand(e.target.value as AgeBand)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
               >
                 <option value="YOUNG_ADULT">青年（大学 / 职场）</option>
                 <option value="ADULT">成人（职场 / 进阶）</option>
@@ -245,7 +247,7 @@ export default function ProfilesPage() {
             </div>
 
             {error && (
-              <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
+              <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950/50 dark:text-red-300">
                 {error}
               </p>
             )}
@@ -257,14 +259,14 @@ export default function ProfilesPage() {
                   setShowForm(false);
                   setEditingProfileId(null);
                 }}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50"
+                className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] px-4 py-2 text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
               >
                 取消
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                className="rounded-lg bg-[var(--accent-solid)] px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
               >
                 {saving ? "保存中..." : editingProfileId ? "保存修改" : "保存档案"}
               </button>

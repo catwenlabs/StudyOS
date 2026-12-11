@@ -14,6 +14,7 @@ import type {
 import { api, getActiveProfileId } from "@/lib/api";
 import { TeachingBlockRenderer } from "@/components/blocks/TeachingBlockRenderer";
 import { YouthLearningGraph } from "@/components/graph/YouthLearningGraph";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 const STAGE_LABEL: Record<string, string> = {
   DIAGNOSE: "摸底了解",
@@ -266,7 +267,7 @@ export default function ClassroomPage({
 
   if (!session) {
     return (
-      <main className="flex min-h-screen items-center justify-center text-sm text-slate-500">
+      <main className="flex min-h-screen items-center justify-center text-sm text-[var(--text-secondary)]">
         {error || "正在进入微课堂..."}
       </main>
     );
@@ -275,10 +276,7 @@ export default function ClassroomPage({
   const isCompleted = session.status === "COMPLETED";
 
   return (
-    <div
-      data-theme="YOUTH"
-      className="flex min-h-screen flex-col"
-    >
+    <div className="flex min-h-screen flex-col">
       {/* Top Classroom Bar */}
       <header className="sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-3 sm:px-6">
@@ -306,7 +304,7 @@ export default function ClassroomPage({
             <button
               type="button"
               onClick={() => setShowGraphDrawer((v) => !v)}
-              className="rounded-lg border border-[var(--border-subtle)] bg-white px-2.5 py-1 text-xs font-medium hover:border-[var(--accent)]"
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)]"
             >
               {showGraphDrawer ? "收起图谱" : "图谱"}
             </button>
@@ -315,11 +313,12 @@ export default function ClassroomPage({
                 type="button"
                 onClick={onManualComplete}
                 disabled={sending}
-                className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-700/70 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
               >
                 完成本课
               </button>
             )}
+            <ThemeToggle variant="cycle" />
           </div>
         </div>
       </header>
@@ -328,14 +327,14 @@ export default function ClassroomPage({
       <div className="mx-auto flex w-full max-w-6xl flex-1 gap-6 px-4 py-6 sm:px-6">
         <div className="flex-1 space-y-5">
           {session.inBacktrack && session.backtrackTopic && (
-            <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900">
+            <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
               🔄 堂内前置无缝补课中：我们先花 1–2 轮补齐「{session.backtrackTopic}
               」，补完自动回到「{session.nodeTitle}」。
             </div>
           )}
 
           {stageReason && (
-            <div className="rounded-lg bg-slate-100/80 px-3 py-1.5 text-[11px] text-slate-600">
+            <div className="rounded-lg bg-[var(--bg-elevated)] px-3 py-1.5 text-[11px] text-[var(--text-secondary)]">
               💡 教学提示：{stageReason}
             </div>
           )}
@@ -346,7 +345,7 @@ export default function ClassroomPage({
             if (turn.role === "LEARNER") {
               return (
                 <div key={turn.id} className="flex justify-end">
-                  <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--accent)] px-4 py-3 text-sm text-white shadow-xs">
+                  <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--accent-solid)] px-4 py-3 text-sm text-white shadow-xs">
                     {turn.rawText}
                   </div>
                 </div>
@@ -386,42 +385,42 @@ export default function ClassroomPage({
           )}
 
           {isCompleted && (
-            <div className="rounded-2xl border-2 border-emerald-300 bg-emerald-50/70 p-6">
-              <h2 className="text-lg font-bold text-emerald-950">
+            <div className="rounded-2xl border-2 border-emerald-300 bg-emerald-50/70 p-6 dark:border-emerald-800/70 dark:bg-emerald-950/40">
+              <h2 className="text-lg font-bold text-emerald-950 dark:text-emerald-100">
                 🎉 微课堂已完成！掌握度 {session.nodeMasteryScore}%
               </h2>
               {session.summaryMarkdown && (
-                <div className="mt-3 space-y-2 text-sm leading-relaxed text-emerald-950">
+                <div className="mt-3 space-y-2 text-sm leading-relaxed text-emerald-950 dark:text-emerald-100">
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
                     components={{
                       h2: ({ children }) => (
-                        <h3 className="text-sm font-bold text-emerald-950">
+                        <h3 className="text-sm font-bold text-emerald-950 dark:text-emerald-100">
                           {children}
                         </h3>
                       ),
                       h3: ({ children }) => (
-                        <h4 className="text-sm font-semibold text-emerald-950">
+                        <h4 className="text-sm font-semibold text-emerald-950 dark:text-emerald-100">
                           {children}
                         </h4>
                       ),
                       p: ({ children }) => (
-                        <p className="leading-relaxed text-emerald-900">
+                        <p className="leading-relaxed text-emerald-900 dark:text-emerald-200">
                           {children}
                         </p>
                       ),
                       strong: ({ children }) => (
-                        <strong className="font-semibold text-emerald-950">
+                        <strong className="font-semibold text-emerald-950 dark:text-emerald-100">
                           {children}
                         </strong>
                       ),
                       ul: ({ children }) => (
-                        <ul className="list-disc space-y-1 pl-5 text-emerald-900">
+                        <ul className="list-disc space-y-1 pl-5 text-emerald-900 dark:text-emerald-200">
                           {children}
                         </ul>
                       ),
                       ol: ({ children }) => (
-                        <ol className="list-decimal space-y-1 pl-5 text-emerald-900">
+                        <ol className="list-decimal space-y-1 pl-5 text-emerald-900 dark:text-emerald-200">
                           {children}
                         </ol>
                       ),
@@ -431,7 +430,7 @@ export default function ClassroomPage({
                   </ReactMarkdown>
                 </div>
               )}
-              <p className="mt-2 text-xs text-emerald-700">
+              <p className="mt-2 text-xs text-emerald-700 dark:text-emerald-300">
                 系统已自动触发「课后习性蒸馏」，下次开课会更懂你的学习节奏。
               </p>
               <div className="mt-4 flex flex-wrap gap-3">
@@ -449,19 +448,19 @@ export default function ClassroomPage({
                   type="button"
                   onClick={restartCurrentLesson}
                   disabled={goingNext || restarting}
-                  className="rounded-xl border border-emerald-300 bg-white px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50"
+                  className="rounded-xl border border-emerald-300 bg-[var(--bg-card)] px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-700/70 dark:text-emerald-200 dark:hover:bg-emerald-950/60"
                 >
                   {restarting ? "正在重新备课..." : "重新学一遍"}
                 </button>
                 <Link
                   href={`/goals/${session.goalId}`}
-                  className="rounded-xl border border-emerald-300 bg-white px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50"
+                  className="rounded-xl border border-emerald-300 bg-[var(--bg-card)] px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:border-emerald-700/70 dark:text-emerald-200 dark:hover:bg-emerald-950/60"
                 >
                   返回课程主页
                 </Link>
                 <Link
                   href="/habits"
-                  className="rounded-xl border border-emerald-300 bg-white px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50"
+                  className="rounded-xl border border-emerald-300 bg-[var(--bg-card)] px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:border-emerald-700/70 dark:text-emerald-200 dark:hover:bg-emerald-950/60"
                 >
                   查看 AI 习性画像
                 </Link>
@@ -470,7 +469,7 @@ export default function ClassroomPage({
           )}
 
           {error && (
-            <div className="rounded-xl bg-red-50 px-4 py-2.5 text-sm text-red-600">
+            <div className="rounded-xl bg-red-50 px-4 py-2.5 text-sm text-red-600 dark:bg-red-950/50 dark:text-red-300">
               {error}
             </div>
           )}
@@ -482,8 +481,8 @@ export default function ClassroomPage({
         {showGraphDrawer && graph && (
           <>
             <aside className="hidden w-96 shrink-0 lg:block">
-              <div className="sticky top-20 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-                <p className="mb-2 text-xs font-semibold text-slate-700">
+              <div className="sticky top-20 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-xs">
+                <p className="mb-2 text-xs font-semibold text-[var(--text-primary)]">
                   当前课程总览图谱
                 </p>
                 <YouthLearningGraph
@@ -500,16 +499,16 @@ export default function ClassroomPage({
               </div>
             </aside>
 
-            <div className="fixed inset-0 z-40 flex items-end bg-slate-900/40 backdrop-blur-xs lg:hidden">
-              <div className="w-full rounded-t-3xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xl">
+            <div className="fixed inset-0 z-40 flex items-end bg-slate-900/40 backdrop-blur-xs dark:bg-black/65 lg:hidden">
+              <div className="w-full rounded-t-3xl border-t border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xl">
                 <div className="mb-3 flex items-center justify-between">
-                  <p className="text-sm font-semibold text-slate-900">
+                  <p className="text-sm font-semibold text-[var(--text-primary)]">
                     当前课程总览图谱
                   </p>
                   <button
                     type="button"
                     onClick={() => setShowGraphDrawer(false)}
-                    className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600"
+                    className="rounded-lg border border-[var(--border-subtle)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)]"
                   >
                     关闭
                   </button>
@@ -566,7 +565,7 @@ export default function ClassroomPage({
                   type="button"
                   disabled={sending}
                   onClick={onManualComplete}
-                  className="shrink-0 rounded-full border border-emerald-300 bg-emerald-50 px-3.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-40 sm:ml-auto"
+                  className="shrink-0 rounded-full border border-emerald-300 bg-emerald-50 px-3.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-40 dark:border-emerald-700/70 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-900/60 sm:ml-auto"
                 >
                   ✓ 已掌握 {session.nodeMasteryScore}% · 完成本课
                 </button>
@@ -591,7 +590,7 @@ export default function ClassroomPage({
               <button
                 type="submit"
                 disabled={sending || !input.trim()}
-                className="shrink-0 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-40 sm:px-6 sm:py-3"
+                className="shrink-0 rounded-xl bg-[var(--accent-solid)] px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-40 sm:px-6 sm:py-3"
               >
                 发送
               </button>

@@ -9,6 +9,7 @@ import type {
   TeachingStrategy,
 } from "@studyos/protocol";
 import { api } from "@/lib/api";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 const STRATEGY_NAMES: Record<TeachingStrategy, string> = {
   direct_explain: "分步直讲",
@@ -93,7 +94,7 @@ export default function HabitsPage() {
 
   if (!habit) {
     return (
-      <main className="flex min-h-screen items-center justify-center text-sm text-slate-500">
+      <main className="flex min-h-screen items-center justify-center text-sm text-[var(--text-secondary)]">
         正在加载学习习性画像...
       </main>
     );
@@ -101,26 +102,27 @@ export default function HabitsPage() {
 
   return (
     <main className="mx-auto max-w-4xl px-6 py-8">
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex items-start justify-between gap-4">
         <div>
-          <Link href="/" className="text-xs text-slate-500 hover:text-slate-900">
+          <Link href="/" className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
             ← 返回工作台
           </Link>
-          <h1 className="mt-1 text-2xl font-semibold text-slate-900">
+          <h1 className="mt-1 text-2xl font-semibold text-[var(--text-primary)]">
             AI 眼中的学习画像
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
             每次微课堂结算后自动增量沉淀，你也可以手动微调并锁定偏好。
           </p>
         </div>
+        <ThemeToggle className="shrink-0" />
       </div>
 
       <div className="space-y-6">
-        <section className="rounded-2xl border border-blue-200 bg-blue-50/50 p-6">
-          <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">
+        <section className="rounded-2xl border border-blue-200 bg-blue-50/50 p-6 dark:border-blue-900/60 dark:bg-blue-950/35">
+          <p className="text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
             AI 总结
           </p>
-          <p className="mt-2 text-base leading-relaxed text-slate-900">
+          <p className="mt-2 text-base leading-relaxed text-[var(--text-primary)]">
             {habit.summaryForUser}
           </p>
           {habit.commonPitfalls.length > 0 && (
@@ -128,7 +130,7 @@ export default function HabitsPage() {
               {habit.commonPitfalls.map((p) => (
                 <span
                   key={p}
-                  className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-800"
+                  className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
                 >
                   常见卡点：{p}
                 </span>
@@ -137,11 +139,11 @@ export default function HabitsPage() {
           )}
         </section>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-          <h2 className="text-base font-semibold text-slate-900">
+        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs">
+          <h2 className="text-base font-semibold text-[var(--text-primary)]">
             个人兴趣类比锚点（打比方时优先使用，最多 8 个）
           </h2>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">
             例如：篮球、游戏、咖啡店、软件架构、投资等（AI 打比方时会优先用你熟悉的领域）。
           </p>
 
@@ -149,13 +151,13 @@ export default function HabitsPage() {
             {interests.map((tag) => (
               <span
                 key={tag}
-                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800"
+                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
               >
                 {tag}
                 <button
                   type="button"
                   onClick={() => setInterests((prev) => prev.filter((x) => x !== tag))}
-                  className="text-emerald-600 hover:text-emerald-950"
+                  className="text-emerald-600 hover:text-emerald-950 dark:text-emerald-400 dark:hover:text-emerald-200"
                 >
                   ×
                 </button>
@@ -175,20 +177,20 @@ export default function HabitsPage() {
                 }
               }}
               placeholder="输入兴趣标签后回车"
-              className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
             />
             <button
               type="button"
               onClick={addInterest}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-50"
+              className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
             >
               添加
             </button>
           </div>
         </section>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-          <h2 className="text-base font-semibold text-slate-900">
+        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs">
+          <h2 className="text-base font-semibold text-[var(--text-primary)]">
             高接受度教学方法（最多选 5 个）
           </h2>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -201,8 +203,8 @@ export default function HabitsPage() {
                   onClick={() => toggleStrategy(s)}
                   className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
                     active
-                      ? "border-blue-600 bg-blue-600 text-white"
-                      : "border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300"
+                      ? "border-[var(--accent-solid)] bg-[var(--accent-solid)] text-white"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
                   }`}
                 >
                   {STRATEGY_NAMES[s]}
@@ -213,13 +215,13 @@ export default function HabitsPage() {
 
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+              <label className="mb-1.5 block text-sm font-medium text-[var(--text-primary)]">
                 讲解节奏与篇幅偏好
               </label>
               <select
                 value={pace}
                 onChange={(e) => setPace(e.target.value as PacePreference)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
               >
                 <option value="CONCISE">精炼快节奏（小步快跑）</option>
                 <option value="BALANCED">均衡适中</option>
@@ -228,13 +230,13 @@ export default function HabitsPage() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+              <label className="mb-1.5 block text-sm font-medium text-[var(--text-primary)]">
                 导师反馈语气
               </label>
               <select
                 value={feedback}
                 onChange={(e) => setFeedback(e.target.value as FeedbackStyle)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
               >
                 <option value="ENCOURAGING">温和鼓励型</option>
                 <option value="DIRECT">直击痛点型（直接指错）</option>
@@ -244,7 +246,7 @@ export default function HabitsPage() {
           </div>
 
           {savedMsg && (
-            <p className="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
+            <p className="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
               {savedMsg}
             </p>
           )}
@@ -254,7 +256,7 @@ export default function HabitsPage() {
               type="button"
               onClick={onSave}
               disabled={saving}
-              className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              className="rounded-xl bg-[var(--accent-solid)] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
             >
               {saving ? "保存中..." : "保存偏好设置"}
             </button>
