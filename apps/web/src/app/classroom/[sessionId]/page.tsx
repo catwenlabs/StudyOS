@@ -46,6 +46,7 @@ export default function ClassroomPage({
   const [session, setSession] = useState<ClassroomSessionDto | null>(null);
   const [graph, setGraph] = useState<LearningGraphDto | null>(null);
   const [showGraphDrawer, setShowGraphDrawer] = useState(false);
+  const [graphFullscreen, setGraphFullscreen] = useState(false);
 
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -63,6 +64,7 @@ export default function ClassroomPage({
     setStageReason(null);
     setGoingNext(false);
     setRestarting(false);
+    setGraphFullscreen(false);
     try {
       const [meRes, sessRes] = await Promise.all([
         api.me(),
@@ -490,6 +492,10 @@ export default function ClassroomPage({
                   edges={graph.edges}
                   selectedNodeId={session.nodeId}
                   compact
+                  fullscreen={false}
+                  onFullscreenChange={(next) => {
+                    if (next) setGraphFullscreen(true);
+                  }}
                   onSelectNode={(n) => {
                     if (n.id !== session.nodeId) {
                       router.push(`/goals/${session.goalId}`);
@@ -518,6 +524,13 @@ export default function ClassroomPage({
                   edges={graph.edges}
                   selectedNodeId={session.nodeId}
                   compact
+                  fullscreen={false}
+                  onFullscreenChange={(next) => {
+                    if (next) {
+                      setShowGraphDrawer(false);
+                      setGraphFullscreen(true);
+                    }
+                  }}
                   onSelectNode={(n) => {
                     setShowGraphDrawer(false);
                     if (n.id !== session.nodeId) {
@@ -528,6 +541,25 @@ export default function ClassroomPage({
               </div>
             </div>
           </>
+        )}
+
+        {graphFullscreen && graph && (
+          <div className="fixed inset-0 z-50">
+            <YouthLearningGraph
+              nodes={graph.nodes}
+              edges={graph.edges}
+              selectedNodeId={session.nodeId}
+              compact
+              fullscreen
+              onFullscreenChange={setGraphFullscreen}
+              onSelectNode={(n) => {
+                setGraphFullscreen(false);
+                if (n.id !== session.nodeId) {
+                  router.push(`/goals/${session.goalId}`);
+                }
+              }}
+            />
+          </div>
         )}
       </div>
 

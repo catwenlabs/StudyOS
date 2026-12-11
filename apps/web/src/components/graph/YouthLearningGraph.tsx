@@ -1,6 +1,13 @@
 "use client";
 
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Maximize2, Minimize2 } from "lucide-react";
 import {
   Background,
@@ -26,6 +33,8 @@ interface YouthLearningGraphProps {
   compact?: boolean;
   overlay?: ReactNode;
   overlayAriaLabel?: string;
+  fullscreen?: boolean;
+  onFullscreenChange?: (fullscreen: boolean) => void;
 }
 
 type StatusStyleMap = Record<
@@ -108,20 +117,38 @@ export function YouthLearningGraph({
   compact = false,
   overlay,
   overlayAriaLabel = "节点详情",
+  fullscreen,
+  onFullscreenChange,
 }: YouthLearningGraphProps) {
   const isDark = useIsDarkMode();
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [uncontrolledFullscreen, setUncontrolledFullscreen] = useState(false);
+  const isControlledFullscreen = fullscreen !== undefined;
+  const fullscreenActive = isControlledFullscreen
+    ? fullscreen
+    : uncontrolledFullscreen;
+  const useCompactLayout = compact && !fullscreenActive;
   const rfInstanceRef = useRef<ReactFlowInstance | null>(null);
-  const prevFullscreenRef = useRef(false);
-  const fullscreenActive = !compact && isFullscreen;
+  const prevFullscreenRef = useRef(fullscreenActive);
+  const onFullscreenChangeRef = useRef(onFullscreenChange);
+  onFullscreenChangeRef.current = onFullscreenChange;
+
+  const setFullscreen = useCallback(
+    (next: boolean) => {
+      if (!isControlledFullscreen) {
+        setUncontrolledFullscreen(next);
+      }
+      onFullscreenChangeRef.current?.(next);
+    },
+    [isControlledFullscreen]
+  );
 
   const fitViewOptions = useMemo<FitViewOptions>(
     () => ({
       padding: 0.2,
-      minZoom: compact ? 0.55 : 0.75,
+      minZoom: useCompactLayout ? 0.55 : 0.75,
       maxZoom: 0.95,
     }),
-    [compact]
+    [useCompactLayout]
   );
 
   const controlsFitViewOptions = useMemo<FitViewOptions>(
@@ -140,7 +167,7 @@ export function YouthLearningGraph({
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setIsFullscreen(false);
+        setFullscreen(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -149,7 +176,7 @@ export function YouthLearningGraph({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [fullscreenActive]);
+  }, [fullscreenActive, setFullscreen]);
 
   useEffect(() => {
     if (prevFullscreenRef.current === fullscreenActive) return;
@@ -158,13 +185,21 @@ export function YouthLearningGraph({
     const instance = rfInstanceRef.current;
     if (!instance) return;
 
-    const rafId = window.requestAnimationFrame(() => {
-      void instance.fitView({
-        ...fitViewOptions,
-        duration: 200,
+    let innerRafId: number | null = null;
+    const outerRafId = window.requestAnimationFrame(() => {
+      innerRafId = window.requestAnimationFrame(() => {
+        void instance.fitView({
+          ...fitViewOptions,
+          duration: 200,
+        });
       });
     });
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      window.cancelAnimationFrame(outerRafId);
+      if (innerRafId !== null) {
+        window.cancelAnimationFrame(innerRafId);
+      }
+    };
   }, [fullscreenActive, fitViewOptions]);
 
   const { flowNodes, flowEdges } = useMemo(() => {
@@ -172,13 +207,13 @@ export function YouthLearningGraph({
     const g = new dagre.graphlib.Graph();
     g.setDefaultEdgeLabel(() => ({}));
     g.setGraph({
-      rankdir: compact ? "TB" : "LR",
-      nodesep: compact ? 36 : 50,
-      ranksep: compact ? 60 : 90,
+      rankdir: useCompactLayout ? "TB" : "LR",
+      nodesep: useCompactLayout ? 36 : 50,
+      ranksep: useCompactLayout ? 60 : 90,
     });
 
-    const width = compact ? 185 : 210;
-    const height = compact ? 68 : 76;
+    const width = useCompactLayout ? 185 : 210;
+    const height = useCompactLayout ? 68 : 76;
 
     for (const n of nodes) {
       g.setNode(n.id, { width, height });
@@ -268,7 +303,7 @@ export function YouthLearningGraph({
     });
 
     return { flowNodes: laidOutNodes, flowEdges: laidOutEdges };
-  }, [nodes, edges, selectedNodeId, compact, isDark]);
+  }, [nodes, edges, selectedNodeId, useCompactLayout, isDark]);
 
   const overlayElement =
     !compact && overlay ? (
@@ -287,12 +322,17 @@ export function YouthLearningGraph({
   return (
     <>
       {fullscreenActive && (
-        <div className="h-[70vh] min-h-[560px] w-full" aria-hidden="true" />
+        <div
+          className={
+            compact ? "h-[420px] w-full" : "h-[70vh] min-h-[560px] w-full"
+          }
+          aria-hidden="true"
+        />
       )}
       {fullscreenActive && (
         <div
           className="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs dark:bg-black/70"
-          onClick={() => setIsFullscreen(false)}
+          onClick={() => setFullscreen(false)}
           aria-hidden="true"
         />
       )}
@@ -309,24 +349,22 @@ export function YouthLearningGraph({
         }
       >
         <div className="relative h-full w-full">
-          {!compact && (
-            <button
-              type="button"
-              onClick={() => setIsFullscreen((prev) => !prev)}
-              title={fullscreenActive ? "退出全屏 (Esc)" : "全屏查看图谱"}
-              aria-label={fullscreenActive ? "退出全屏" : "全屏查看图谱"}
-              className="absolute top-3 right-3 z-20 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)]/95 px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] shadow-xs backdrop-blur-xs hover:border-[var(--accent)] hover:text-[var(--accent)]"
-            >
-              {fullscreenActive ? (
-                <Minimize2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-              ) : (
-                <Maximize2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-              )}
-              <span className="hidden sm:inline">
-                {fullscreenActive ? "退出全屏" : "全屏"}
-              </span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setFullscreen(!fullscreenActive)}
+            title={fullscreenActive ? "退出全屏 (Esc)" : "全屏查看图谱"}
+            aria-label={fullscreenActive ? "退出全屏" : "全屏查看图谱"}
+            className="absolute top-3 right-3 z-20 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)]/95 px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] shadow-xs backdrop-blur-xs hover:border-[var(--accent)] hover:text-[var(--accent)]"
+          >
+            {fullscreenActive ? (
+              <Minimize2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <Maximize2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
+            <span className="hidden sm:inline">
+              {fullscreenActive ? "退出全屏" : "全屏"}
+            </span>
+          </button>
           <ReactFlow
             colorMode={isDark ? "dark" : "light"}
             nodes={flowNodes}
@@ -348,7 +386,7 @@ export function YouthLearningGraph({
           >
             <Background gap={18} color={isDark ? "#263348" : "#e2e8f0"} />
             <Controls fitViewOptions={controlsFitViewOptions} />
-            {!compact && (
+            {!useCompactLayout && (
               <MiniMap
                 zoomable
                 pannable
