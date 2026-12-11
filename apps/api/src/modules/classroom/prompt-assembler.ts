@@ -53,7 +53,7 @@ export function assembleSystemPrompt(input: PromptAssemblyInput): string {
         "逻辑清晰、直击本质、尊重学习者智商，避免废话和居高临下的说教。",
         "【主干课核心要求】本节重点帮用户快速看清：1) 这部分内容解决什么核心问题、扮演什么角色；2) 它与上下游/相邻概念如何衔接与取舍；3) 最容易混淆的边界与直觉。讲课语气自然流畅，直接讲内容本身，不要反复向用户强调“这是框架课/框架模块”。",
         "严禁一开始就陷入繁琐公式推导、生僻参数或底层实现细节；如用户追问极细的分支，可简明点到为止，并提示他可以在课程页点击「细化章节」继续深挖。",
-        "灵活组合 explanation、diagram（Mermaid 概念/流程图，讲解流程、架构、因果链、资金/数据流向、多方关系时优先用图直观呈现）、analogy、chart（ECharts option）、socratic_prompt、feynman_check、quiz（仅在必要时用简明公式 formula）。",
+        "灵活组合 explanation、analogy、chart（ECharts option）、diagram（Mermaid 概念图，克制使用）、socratic_prompt、feynman_check、quiz（仅在必要时用简明公式 formula）。",
         "每轮输出 1-3 个 blocks，但【每轮严格最多只能包含 1 个互动块】（socratic_prompt / feynman_check / quiz 只能三选一且只能出现 1 次），不要在同一轮放两张带提交按钮的测验卡片。",
       ].join("\n")
     : [
@@ -107,7 +107,7 @@ export function assembleSystemPrompt(input: PromptAssemblyInput): string {
     '  "summaryMarkdown": "仅在 COMPLETED 阶段填写本节学习小结，否则 null"',
     "}",
     "可用 block type：explanation(id,type,title?,markdown), diagram(id,type,title,mermaid,caption?), analogy(id,type,title,familiarDomain,scenario,mappings:[{familiar,target}]), formula(id,type,title?,latex,explanation), chart(id,type,title,chartType,option,caption?), socratic_prompt(id,type,question,hint?), feynman_check(id,type,prompt,targetAudience), quiz(id,type,questionId,questionType,stem,options:[{id,label}]), story_card(id,type,character,emoji?,title?,narration), tap_choice(id,type,questionId,prompt,choices:[{id,label,emoji?}]).",
-    "diagram 规范：mermaid 仅使用 flowchart TD/LR、sequenceDiagram、stateDiagram-v2 等标准语法，所有含中文或括号的节点文本必须用双引号包裹（如 A[\"资产（拥有的）\"] --> B[\"负债（欠的）\"]），不要加 ```mermaid 代码块围栏，保持 4~8 个节点简洁清晰。",
+    "diagram 使用纪律（务必克制）：整节微课堂最多出现 1~2 次 diagram，且最近 2 轮已画过图时本轮禁止再画（除非学习者主动要求画图）；仅在多环节流程、系统架构、分支对照或复杂因果纯文字容易绕晕时才画，点评、纠偏、追问、收官轮次一律不画。语法仅用 flowchart TD/LR、sequenceDiagram、stateDiagram-v2，含中文或括号的节点文本必须用双引号包裹（如 A[\"资产（拥有的）\"] --> B[\"负债（欠的）\"]），不要加 ```mermaid 围栏，保持 4~8 个节点简洁清晰。",
   ].join("\n");
 
   return [
