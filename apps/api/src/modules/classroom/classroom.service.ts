@@ -881,8 +881,10 @@ export class ClassroomService {
         habit: input.habit,
       });
 
-      const historyText = input.session.turns
-        .slice(-6)
+      const turns = input.session.turns;
+      const selectedTurns =
+        turns.length <= 24 ? turns : [turns[0], ...turns.slice(-23)];
+      const historyText = selectedTurns
         .map(
           (t) =>
             `${t.role}: ${t.rawText ?? JSON.stringify(t.blocksJson ?? [])}`
