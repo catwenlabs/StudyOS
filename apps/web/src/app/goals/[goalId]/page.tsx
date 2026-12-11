@@ -492,7 +492,7 @@ export default function GoalCoursePage({
         ) : (
           /* Tab 2: Secondary Knowledge Graph View */
           <div className="grid gap-6 lg:grid-cols-12">
-            <div className={selectedNode ? "lg:col-span-8" : "lg:col-span-12"}>
+            <div className="lg:col-span-12">
               <div className="mb-3 flex flex-wrap items-center gap-4 text-xs text-[var(--text-secondary)]">
                 <span>实线箭头：前置依赖</span>
                 <span className="text-purple-600 dark:text-purple-400">虚线箭头：横向关联</span>
@@ -504,74 +504,88 @@ export default function GoalCoursePage({
                 selectedNodeId={selectedNode?.id ?? null}
                 onSelectNode={setSelectedNode}
                 onClearSelection={() => setSelectedNode(null)}
+                overlay={
+                  selectedNode ? (
+                    <div className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:p-6">
+                      <div
+                        className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border-strong)] md:hidden"
+                        aria-hidden="true"
+                      />
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent)]">
+                            难度 Lv.{selectedNode.difficulty}
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_META[selectedNode.status].className}`}
+                          >
+                            {STATUS_META[selectedNode.status].label}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                            掌握度 {selectedNode.masteryScore}%
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedNode(null)}
+                            title="收起详情面板"
+                            aria-label="收起详情面板"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                          >
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <h2 className="mt-3 text-lg font-semibold text-[var(--text-primary)]">
+                        {selectedNode.title}
+                      </h2>
+                      <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
+                        {selectedNode.summary}
+                      </p>
+
+                      <div className="mt-5 space-y-2.5">
+                        <button
+                          type="button"
+                          onClick={() => onStartLesson(selectedNode)}
+                          disabled={busyAction !== null}
+                          className="w-full rounded-xl bg-[var(--accent-solid)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                        >
+                          进入课堂
+                        </button>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onSkip(selectedNode)}
+                            disabled={
+                              busyAction !== null ||
+                              selectedNode.status === "SKIPPED"
+                            }
+                            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-2 text-xs font-medium disabled:opacity-40"
+                          >
+                            标记我已会
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => onExpand(selectedNode)}
+                            disabled={
+                              busyAction !== null ||
+                              getExpandDisabledReason(selectedNode) !== null
+                            }
+                            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-2 text-xs font-medium disabled:opacity-40"
+                          >
+                            {getExpandDisabledReason(selectedNode) ?? "拆细知识点"}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null
+                }
               />
             </div>
-
-            {selectedNode && (
-              <aside className="lg:col-span-4">
-                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent)]">
-                      难度 Lv.{selectedNode.difficulty}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-[var(--text-secondary)]">
-                        掌握度 {selectedNode.masteryScore}%
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedNode(null)}
-                        title="收起详情面板"
-                        aria-label="收起详情面板"
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                      >
-                        <X className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <h2 className="mt-3 text-lg font-semibold">
-                    {selectedNode.title}
-                  </h2>
-                  <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
-                    {selectedNode.summary}
-                  </p>
-
-                  <div className="mt-5 space-y-2.5">
-                    <button
-                      onClick={() => onStartLesson(selectedNode)}
-                      disabled={busyAction !== null}
-                      className="w-full rounded-xl bg-[var(--accent-solid)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
-                    >
-                      进入课堂
-                    </button>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        onClick={() => onSkip(selectedNode)}
-                        disabled={
-                          busyAction !== null || selectedNode.status === "SKIPPED"
-                        }
-                        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-2 text-xs font-medium disabled:opacity-40"
-                      >
-                        标记我已会
-                      </button>
-
-                      <button
-                        onClick={() => onExpand(selectedNode)}
-                        disabled={
-                          busyAction !== null ||
-                          getExpandDisabledReason(selectedNode) !== null
-                        }
-                        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-2 text-xs font-medium disabled:opacity-40"
-                      >
-                        {getExpandDisabledReason(selectedNode) ?? "拆细知识点"}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </aside>
-            )}
           </div>
         )}
       </main>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Minimize2 } from "lucide-react";
 import {
   Background,
@@ -24,6 +24,8 @@ interface YouthLearningGraphProps {
   onSelectNode: (node: KnowledgeNodeDto) => void;
   onClearSelection?: () => void;
   compact?: boolean;
+  overlay?: ReactNode;
+  overlayAriaLabel?: string;
 }
 
 type StatusStyleMap = Record<
@@ -104,6 +106,8 @@ export function YouthLearningGraph({
   onSelectNode,
   onClearSelection,
   compact = false,
+  overlay,
+  overlayAriaLabel = "节点详情",
 }: YouthLearningGraphProps) {
   const isDark = useIsDarkMode();
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -266,6 +270,20 @@ export function YouthLearningGraph({
     return { flowNodes: laidOutNodes, flowEdges: laidOutEdges };
   }, [nodes, edges, selectedNodeId, compact, isDark]);
 
+  const overlayElement =
+    !compact && overlay ? (
+      <aside
+        aria-label={overlayAriaLabel}
+        className={
+          fullscreenActive
+            ? "absolute right-0 bottom-0 left-0 z-10 max-h-[min(70vh,calc(100%-3.75rem))] overflow-y-auto rounded-t-2xl border-t border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] shadow-2xl md:top-14 md:right-3 md:bottom-auto md:left-auto md:w-[400px] md:max-h-[calc(100%-4.5rem)] md:rounded-2xl md:border"
+            : "fixed right-0 bottom-0 left-0 z-10 max-h-[70vh] overflow-y-auto rounded-t-2xl border-t border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] shadow-2xl md:top-20 md:right-6 md:bottom-auto md:left-auto md:w-[400px] md:max-h-[calc(100vh-6rem)] md:rounded-2xl md:border"
+        }
+      >
+        {overlay}
+      </aside>
+    ) : null;
+
   return (
     <>
       {fullscreenActive && (
@@ -339,8 +357,10 @@ export function YouthLearningGraph({
               />
             )}
           </ReactFlow>
+          {fullscreenActive && overlayElement}
         </div>
       </div>
+      {!fullscreenActive && overlayElement}
     </>
   );
 }
