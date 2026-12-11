@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Maximize2, Minimize2 } from "lucide-react";
 import {
   Background,
   Controls,
@@ -8,7 +9,9 @@ import {
   MiniMap,
   ReactFlow,
   type Edge,
+  type FitViewOptions,
   type Node,
+  type ReactFlowInstance,
 } from "@xyflow/react";
 import dagre from "dagre";
 import type { KnowledgeEdgeDto, KnowledgeNodeDto } from "@studyos/protocol";
@@ -19,6 +22,7 @@ interface YouthLearningGraphProps {
   edges: KnowledgeEdgeDto[];
   selectedNodeId: string | null;
   onSelectNode: (node: KnowledgeNodeDto) => void;
+  onClearSelection?: () => void;
   compact?: boolean;
 }
 
@@ -98,9 +102,66 @@ export function YouthLearningGraph({
   edges,
   selectedNodeId,
   onSelectNode,
+  onClearSelection,
   compact = false,
 }: YouthLearningGraphProps) {
   const isDark = useIsDarkMode();
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const rfInstanceRef = useRef<ReactFlowInstance | null>(null);
+  const prevFullscreenRef = useRef(false);
+  const fullscreenActive = !compact && isFullscreen;
+
+  const fitViewOptions = useMemo<FitViewOptions>(
+    () => ({
+      padding: 0.2,
+      minZoom: compact ? 0.55 : 0.75,
+      maxZoom: 0.95,
+    }),
+    [compact]
+  );
+
+  const controlsFitViewOptions = useMemo<FitViewOptions>(
+    () => ({
+      padding: 0.2,
+      maxZoom: 0.95,
+    }),
+    []
+  );
+
+  useEffect(() => {
+    if (!fullscreenActive) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [fullscreenActive]);
+
+  useEffect(() => {
+    if (prevFullscreenRef.current === fullscreenActive) return;
+    prevFullscreenRef.current = fullscreenActive;
+
+    const instance = rfInstanceRef.current;
+    if (!instance) return;
+
+    const rafId = window.requestAnimationFrame(() => {
+      void instance.fitView({
+        ...fitViewOptions,
+        duration: 200,
+      });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [fullscreenActive, fitViewOptions]);
 
   const { flowNodes, flowEdges } = useMemo(() => {
     const statusPalette = isDark ? DARK_STATUS_STYLE : LIGHT_STATUS_STYLE;
@@ -206,33 +267,80 @@ export function YouthLearningGraph({
   }, [nodes, edges, selectedNodeId, compact, isDark]);
 
   return (
-    <div
-      className={`w-full overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-page)] ${
-        compact ? "h-[420px]" : "h-[560px]"
-      }`}
-    >
-      <ReactFlow
-        colorMode={isDark ? "dark" : "light"}
-        nodes={flowNodes}
-        edges={flowEdges}
-        fitView
-        fitViewOptions={{ padding: 0.2 }}
-        onNodeClick={(_evt, flowNode) => {
-          const matched = nodes.find((n) => n.id === flowNode.id);
-          if (matched) onSelectNode(matched);
-        }}
+    <>
+      {fullscreenActive && (
+        <div className="h-[70vh] min-h-[560px] w-full" aria-hidden="true" />
+      )}
+      {fullscreenActive && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs dark:bg-black/70"
+          onClick={() => setIsFullscreen(false)}
+          aria-hidden="true"
+        />
+      )}
+      <div
+        role={fullscreenActive ? "dialog" : undefined}
+        aria-modal={fullscreenActive || undefined}
+        aria-label={fullscreenActive ? "全屏学习图谱" : undefined}
+        className={
+          fullscreenActive
+            ? "fixed inset-4 z-50 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-page)] shadow-2xl"
+            : `w-full overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-page)] ${
+                compact ? "h-[420px]" : "h-[70vh] min-h-[560px]"
+              }`
+        }
       >
-        <Background gap={18} color={isDark ? "#263348" : "#e2e8f0"} />
-        <Controls />
-        {!compact && (
-          <MiniMap
-            zoomable
-            pannable
-            maskColor={isDark ? "rgba(11, 18, 32, 0.72)" : undefined}
-            nodeColor={isDark ? "#334155" : "#cbd5e1"}
-          />
-        )}
-      </ReactFlow>
-    </div>
+        <div className="relative h-full w-full">
+          {!compact && (
+            <button
+              type="button"
+              onClick={() => setIsFullscreen((prev) => !prev)}
+              title={fullscreenActive ? "退出全屏 (Esc)" : "全屏查看图谱"}
+              aria-label={fullscreenActive ? "退出全屏" : "全屏查看图谱"}
+              className="absolute top-3 right-3 z-20 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)]/95 px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] shadow-xs backdrop-blur-xs hover:border-[var(--accent)] hover:text-[var(--accent)]"
+            >
+              {fullscreenActive ? (
+                <Minimize2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Maximize2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              <span className="hidden sm:inline">
+                {fullscreenActive ? "退出全屏" : "全屏"}
+              </span>
+            </button>
+          )}
+          <ReactFlow
+            colorMode={isDark ? "dark" : "light"}
+            nodes={flowNodes}
+            edges={flowEdges}
+            minZoom={0.25}
+            maxZoom={2}
+            fitView
+            fitViewOptions={fitViewOptions}
+            onInit={(instance) => {
+              rfInstanceRef.current = instance;
+            }}
+            onNodeClick={(_evt, flowNode) => {
+              const matched = nodes.find((n) => n.id === flowNode.id);
+              if (matched) onSelectNode(matched);
+            }}
+            onPaneClick={() => {
+              onClearSelection?.();
+            }}
+          >
+            <Background gap={18} color={isDark ? "#263348" : "#e2e8f0"} />
+            <Controls fitViewOptions={controlsFitViewOptions} />
+            {!compact && (
+              <MiniMap
+                zoomable
+                pannable
+                maskColor={isDark ? "rgba(11, 18, 32, 0.72)" : undefined}
+                nodeColor={isDark ? "#334155" : "#cbd5e1"}
+              />
+            )}
+          </ReactFlow>
+        </div>
+      </div>
+    </>
   );
 }

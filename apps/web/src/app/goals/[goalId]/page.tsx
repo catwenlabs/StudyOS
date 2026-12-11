@@ -3,6 +3,7 @@
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { X } from "lucide-react";
 import type {
   KnowledgeNodeDto,
   LearnerProfileDto,
@@ -66,9 +67,7 @@ export default function GoalCoursePage({
       setProfile(found);
       setGraph(graphRes);
       setSelectedNode((prev) =>
-        prev
-          ? graphRes.nodes.find((n) => n.id === prev.id) ?? graphRes.nodes[0] ?? null
-          : graphRes.nodes[0] ?? null
+        prev ? graphRes.nodes.find((n) => n.id === prev.id) ?? null : null
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载课程失败");
@@ -165,7 +164,7 @@ export default function GoalCoursePage({
       edges: nextEdges,
     });
     if (selectedNode && toRemove.has(selectedNode.id)) {
-      setSelectedNode(nextNodes[0] ?? null);
+      setSelectedNode(null);
     }
 
     try {
@@ -493,7 +492,7 @@ export default function GoalCoursePage({
         ) : (
           /* Tab 2: Secondary Knowledge Graph View */
           <div className="grid gap-6 lg:grid-cols-12">
-            <div className="lg:col-span-8">
+            <div className={selectedNode ? "lg:col-span-8" : "lg:col-span-12"}>
               <div className="mb-3 flex flex-wrap items-center gap-4 text-xs text-[var(--text-secondary)]">
                 <span>实线箭头：前置依赖</span>
                 <span className="text-purple-600 dark:text-purple-400">虚线箭头：横向关联</span>
@@ -504,19 +503,31 @@ export default function GoalCoursePage({
                 edges={graph.edges}
                 selectedNodeId={selectedNode?.id ?? null}
                 onSelectNode={setSelectedNode}
+                onClearSelection={() => setSelectedNode(null)}
               />
             </div>
 
-            <aside className="lg:col-span-4">
-              {selectedNode ? (
+            {selectedNode && (
+              <aside className="lg:col-span-4">
                 <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent)]">
                       难度 Lv.{selectedNode.difficulty}
                     </span>
-                    <span className="text-xs font-semibold text-[var(--text-secondary)]">
-                      掌握度 {selectedNode.masteryScore}%
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                        掌握度 {selectedNode.masteryScore}%
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedNode(null)}
+                        title="收起详情面板"
+                        aria-label="收起详情面板"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
 
                   <h2 className="mt-3 text-lg font-semibold">
@@ -559,8 +570,8 @@ export default function GoalCoursePage({
                     </div>
                   </div>
                 </div>
-              ) : null}
-            </aside>
+              </aside>
+            )}
           </div>
         )}
       </main>
