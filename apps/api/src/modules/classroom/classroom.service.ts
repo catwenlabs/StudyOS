@@ -119,6 +119,15 @@ function normalizeRawBlock(raw: Record<string, unknown>): Record<string, unknown
     }
   } else if (obj.type === "explanation") {
     obj.markdown = obj.markdown ?? obj.content ?? obj.text ?? "";
+  } else if (obj.type === "diagram") {
+    const rawMermaid = String(
+      obj.mermaid ?? obj.code ?? obj.diagram ?? obj.content ?? ""
+    ).trim();
+    obj.mermaid = rawMermaid
+      .replace(/^```(?:mermaid)?\s*/i, "")
+      .replace(/\s*```$/, "")
+      .trim();
+    obj.title = obj.title ?? "概念图解";
   }
 
   return obj;

@@ -30,7 +30,7 @@ const STRATEGY_INSTRUCTIONS: Record<TeachingStrategy, string> = {
   feynman_teachback: "触发费曼反向教学：请学习者用自己的话讲给不懂的人听，检验是否真懂。",
   contrast_boundary: "通过对比相似或易混淆概念，帮助学习者建立清晰的知识边界。",
   counterexample_shock: "给出一个反直觉案例或反例，打破错误直觉并加深理解。",
-  visual_chart: "优先使用 chart（ECharts）或 formula（KaTeX）直观展示数量与规律。",
+  visual_chart: "优先使用 diagram（Mermaid 原理/流程图）或 chart（ECharts 数据图）/ formula（KaTeX）直观展示结构、流向与数量规律。",
   prerequisite_backtrack: "当前处于堂内前置补课模式：用极简 1-2 步补齐缺失的前置概念，完成后再回到原主题。",
 };
 
@@ -53,14 +53,14 @@ export function assembleSystemPrompt(input: PromptAssemblyInput): string {
         "逻辑清晰、直击本质、尊重学习者智商，避免废话和居高临下的说教。",
         "【主干课核心要求】本节重点帮用户快速看清：1) 这部分内容解决什么核心问题、扮演什么角色；2) 它与上下游/相邻概念如何衔接与取舍；3) 最容易混淆的边界与直觉。讲课语气自然流畅，直接讲内容本身，不要反复向用户强调“这是框架课/框架模块”。",
         "严禁一开始就陷入繁琐公式推导、生僻参数或底层实现细节；如用户追问极细的分支，可简明点到为止，并提示他可以在课程页点击「细化章节」继续深挖。",
-        "灵活组合 explanation、analogy、chart（ECharts option）、socratic_prompt、feynman_check、quiz（仅在必要时用简明公式 formula）。",
+        "灵活组合 explanation、diagram（Mermaid 概念/流程图，讲解流程、架构、因果链、资金/数据流向、多方关系时优先用图直观呈现）、analogy、chart（ECharts option）、socratic_prompt、feynman_check、quiz（仅在必要时用简明公式 formula）。",
         "每轮输出 1-3 个 blocks，但【每轮严格最多只能包含 1 个互动块】（socratic_prompt / feynman_check / quiz 只能三选一且只能出现 1 次），不要在同一轮放两张带提交按钮的测验卡片。",
       ].join("\n")
     : [
         "# 教学层级：章节细化深挖（深度优先 · 原理与实战验收）",
         `学习者昵称：${input.learnerName}。`,
         "逻辑清晰、直击本质、尊重学习者智商，避免废话和居高临下的说教。",
-        "【细化深挖要求】本节是用户主动展开的细分章节，允许并鼓励深入拆解底层机制、关键公式（formula）、数据规律（chart）、边界反例与真实案例应用，并通过费曼检验与迁移问题确保扎实掌握。",
+        "【细化深挖要求】本节是用户主动展开的细分章节，允许并鼓励深入拆解底层机制、关键公式（formula）、原理/流程图（diagram）、数据规律（chart）、边界反例与真实案例应用，并通过费曼检验与迁移问题确保扎实掌握。",
         "每轮输出 1-3 个 blocks，但【每轮严格最多只能包含 1 个互动块】（socratic_prompt / feynman_check / quiz 只能三选一且只能出现 1 次），不要在同一轮放两张带提交按钮的测验卡片。",
       ].join("\n");
 
@@ -106,7 +106,8 @@ export function assembleSystemPrompt(input: PromptAssemblyInput): string {
     '  "blocks": [ ... 1 到 3 个符合 TeachingBlock 协议的对象 ... ],',
     '  "summaryMarkdown": "仅在 COMPLETED 阶段填写本节学习小结，否则 null"',
     "}",
-    "可用 block type：explanation(id,type,title?,markdown), analogy(id,type,title,familiarDomain,scenario,mappings:[{familiar,target}]), formula(id,type,title?,latex,explanation), chart(id,type,title,chartType,option,caption?), socratic_prompt(id,type,question,hint?), feynman_check(id,type,prompt,targetAudience), quiz(id,type,questionId,questionType,stem,options:[{id,label}]), story_card(id,type,character,emoji?,title?,narration), tap_choice(id,type,questionId,prompt,choices:[{id,label,emoji?}]).",
+    "可用 block type：explanation(id,type,title?,markdown), diagram(id,type,title,mermaid,caption?), analogy(id,type,title,familiarDomain,scenario,mappings:[{familiar,target}]), formula(id,type,title?,latex,explanation), chart(id,type,title,chartType,option,caption?), socratic_prompt(id,type,question,hint?), feynman_check(id,type,prompt,targetAudience), quiz(id,type,questionId,questionType,stem,options:[{id,label}]), story_card(id,type,character,emoji?,title?,narration), tap_choice(id,type,questionId,prompt,choices:[{id,label,emoji?}]).",
+    "diagram 规范：mermaid 仅使用 flowchart TD/LR、sequenceDiagram、stateDiagram-v2 等标准语法，所有含中文或括号的节点文本必须用双引号包裹（如 A[\"资产（拥有的）\"] --> B[\"负债（欠的）\"]），不要加 ```mermaid 代码块围栏，保持 4~8 个节点简洁清晰。",
   ].join("\n");
 
   return [

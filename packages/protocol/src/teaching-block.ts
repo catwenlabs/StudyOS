@@ -73,6 +73,14 @@ export const ChartBlockSchema = z.object({
   caption: z.string().optional(),
 });
 
+export const DiagramBlockSchema = z.object({
+  id: z.string(),
+  type: z.literal("diagram"),
+  title: z.string(),
+  mermaid: z.string().min(1),
+  caption: z.string().optional(),
+});
+
 export const SocraticPromptBlockSchema = z.object({
   id: z.string(),
   type: z.literal("socratic_prompt"),
@@ -132,6 +140,7 @@ export const TeachingBlockSchema = z.discriminatedUnion("type", [
   AnalogyBlockSchema,
   FormulaBlockSchema,
   ChartBlockSchema,
+  DiagramBlockSchema,
   SocraticPromptBlockSchema,
   FeynmanCheckBlockSchema,
   QuizBlockSchema,

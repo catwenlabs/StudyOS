@@ -53,6 +53,13 @@ describe("HabitMerger & TeachingBlock protocol", () => {
       },
       { id: "3", type: "formula", latex: "E = mc^2", explanation: "质能方程" },
       { id: "4", type: "chart", title: "趋势", chartType: "line", option: {} },
+      {
+        id: "4b",
+        type: "diagram",
+        title: "复式记账流向",
+        mermaid: 'flowchart LR\n  A["钱包 -3000"] --> B["手机资产 +3000"]',
+        caption: "一笔交易两边同时记录",
+      },
       { id: "5", type: "socratic_prompt", question: "为什么？" },
       { id: "6", type: "feynman_check", prompt: "讲给我听", targetAudience: "小朋友" },
       {

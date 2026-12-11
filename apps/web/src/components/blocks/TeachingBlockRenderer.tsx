@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import katex from "katex";
@@ -144,6 +144,107 @@ function ChartView({
   );
 }
 
+let mermaidInitialized = false;
+
+function DiagramView({
+  title,
+  code,
+  caption,
+}: {
+  title: string;
+  code: string;
+  caption?: string;
+}) {
+  const reactId = useId();
+  const [svg, setSvg] = useState<string | null>(null);
+  const [renderError, setRenderError] = useState<string | null>(null);
+  const [showSource, setShowSource] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function renderDiagram() {
+      try {
+        const mermaid = (await import("mermaid")).default;
+        if (!mermaidInitialized) {
+          mermaid.initialize({
+            startOnLoad: false,
+            theme: "neutral",
+            securityLevel: "strict",
+            suppressErrorRendering: true,
+            flowchart: { useMaxWidth: true, htmlLabels: true },
+          });
+          mermaidInitialized = true;
+        }
+        const safeId = `mmd_${reactId.replace(/[^a-zA-Z0-9]/g, "")}_${Date.now()}`;
+        const cleaned = code
+          .trim()
+          .replace(/^```(?:mermaid)?\s*/i, "")
+          .replace(/\s*```$/, "")
+          .trim();
+        const { svg: renderedSvg } = await mermaid.render(safeId, cleaned);
+        if (!cancelled) {
+          setSvg(renderedSvg);
+          setRenderError(null);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setSvg(null);
+          setRenderError(
+            err instanceof Error ? err.message : "图表语法解析失败"
+          );
+        }
+      }
+    }
+    void renderDiagram();
+    return () => {
+      cancelled = true;
+    };
+  }, [code, reactId]);
+
+  return (
+    <div className="rounded-xl border border-indigo-200 bg-white p-4 shadow-xs">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-slate-900">🗺️ {title}</p>
+        <button
+          type="button"
+          onClick={() => setShowSource((v) => !v)}
+          className="text-[11px] text-slate-400 hover:text-slate-700"
+        >
+          {showSource ? "隐藏源码" : "源码"}
+        </button>
+      </div>
+
+      {svg ? (
+        <div
+          className="overflow-x-auto rounded-lg bg-slate-50/70 p-3 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full"
+          dangerouslySetInnerHTML={{ __html: svg }}
+        />
+      ) : renderError ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
+          <p className="font-medium">图解渲染失败，已展示结构文本：</p>
+          <pre className="mt-2 overflow-x-auto whitespace-pre-wrap font-mono text-[11px] text-slate-700">
+            {code}
+          </pre>
+        </div>
+      ) : (
+        <div className="flex h-32 items-center justify-center rounded-lg bg-slate-50 text-xs text-slate-400">
+          正在生成概念图解...
+        </div>
+      )}
+
+      {showSource && (
+        <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-900 p-3 font-mono text-[11px] text-slate-100">
+          {code}
+        </pre>
+      )}
+
+      {caption && (
+        <p className="mt-2.5 text-xs text-slate-500">{caption}</p>
+      )}
+    </div>
+  );
+}
+
 export function TeachingBlockRenderer({
   block,
   isChildTheme = false,
@@ -219,6 +320,15 @@ export function TeachingBlockRenderer({
         <ChartView
           title={block.title}
           option={block.option}
+          caption={block.caption}
+        />
+      );
+
+    case "diagram":
+      return (
+        <DiagramView
+          title={block.title}
+          code={block.mermaid}
           caption={block.caption}
         />
       );
