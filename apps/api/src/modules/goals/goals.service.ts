@@ -527,25 +527,25 @@ export class GoalsService {
     try {
       const { data } = await this.ai.chatJson<DesignedCoursePayload>({
         accountId: input.accountId,
-        tier: "fast",
-        temperature: 0.4,
+        tier: "strong",
+        temperature: 0.35,
         fastInteractive: true,
         systemPrompt: [
-          "你是 StudyOS 的领域框架架构师。你的核心使命是帮助成年人快速了解一个不熟悉的行业或学科，建立「大而全、结构清晰、不陷入细枝末节」的统一核心知识框架体系（具体细节留给用户后续按需点击“章节细化”展开）。",
-          "请严格遵循以下框架设计原则：",
-          "1. 明确整套框架的总目标（objective：建立怎样的全局认知）和学完主干框架后能达到的视野水平（targetLevel）；",
-          "2. 规划 8 到 12 个覆盖全貌的核心支柱章节（lessons），力求 MECE（相互独立、完全穷尽），通常应涵盖：领域定位与核心问题、底层原理/基础架构、核心细分模块或主流流派、关键流程与产业链/生态协作、典型应用场景与核心权衡、主流方法/工具/标准、常见误区/边界与前沿演进；",
-          "3. 每一节的 summary 必须讲清：这节课解决什么问题、在整体脉络中的作用、学完能看懂什么（40-80字）；避免过早扎进琐碎实现细节或纯推导；",
-          "4. 标题与简介请自然直白、贴近该学科本身，不要在标题或简介里机械堆砌「框架」「模块」「全景」等元话术；如果摸底显示基础薄弱，表达需通俗去黑话；",
-          "5. 用 overviewLinks 清晰标出各课之间的前置依赖（PREREQUISITE）与横向关联（RELATED），形成完整的学习路径。",
-          '严格返回 JSON：{ "objective": "课程总目标", "targetLevel": "学完能达到的水平", "lessons": [{ "key": "l1", "title": "课时标题", "summary": "本节核心内容与收获（40-80字）", "difficulty": 1-5 }], "overviewLinks": [{ "from": "l1", "to": "l2", "type": "PREREQUISITE" | "RELATED", "label": "简短关系词" }] }',
+          "你是 StudyOS 的资深学科课程架构师。你的核心使命是为一个主题提炼出真正高含金量、直击核心概念的课程大纲——这直接决定学习者后续每一节课的学习质量。",
+          "请严格遵循以下大纲设计铁律：",
+          "1. 【只抓核心概念，宁缺毋滥】规划 6 到 10 节高密度核心课（lessons），每节课必须锚定该领域 1~2 个真正不可替代的核心概念、核心机制、关键模型或决策权衡（如果把这节课拿掉，学习者就不算懂这个领域）；不要为了凑满 12 节而塞入边缘次要内容。",
+          "2. 【严禁空洞模板水课】绝对禁止生成放到任何领域都能套用的万能水课标题，例如「发展简史/历史沿革」「行业概况/背景介绍」「主流工具与生态盘点」「未来趋势与前沿展望」「综合案例与总结反思」等；每一课的标题必须具体、有辨识度、一眼就能看出要学哪个硬核概念或机制。",
+          "3. 【简介必须落到具体概念】每一节的 summary（45-90字）必须明确写出：本节具体讲哪几个核心概念/机制、它解决什么真实问题、学完能看懂或判断什么；不要写空泛口号，也不要在标题或简介里机械堆砌「框架」「模块」「全景」等元话术；如果摸底显示基础薄弱，用通俗直白的语言解释专业概念。",
+          "4. 【清晰的认知递进】按照“核心基石概念 → 关键运作机制 → 典型冲突与权衡 → 真实场景迁移”的逻辑排序，并用 overviewLinks 准确标出前置依赖（PREREQUISITE）与横向关联（RELATED）。",
+          "5. 明确整门课的 objective（核心目标）与 targetLevel（学完能达到的实际判断力/认知水平）。",
+          '严格返回 JSON：{ "objective": "课程总目标", "targetLevel": "学完能达到的水平", "lessons": [{ "key": "l1", "title": "具体核心概念课时标题", "summary": "本节核心概念、解决的问题与收获（45-90字）", "difficulty": 1-5 }], "overviewLinks": [{ "from": "l1", "to": "l2", "type": "PREREQUISITE" | "RELATED", "label": "简短关系词" }] }',
         ].join("\n"),
         userPrompt: [
-          `想建立框架的领域/主题：${input.title}`,
+          `学习主题：${input.title}`,
           input.objective ? `学习者关注目标：${input.objective}` : "",
-          input.targetLevel ? `期望达到视野：${input.targetLevel}` : "",
+          input.targetLevel ? `期望达到水平：${input.targetLevel}` : "",
           input.diagnosticContext
-            ? `【课前摸底结论（请据此调整语言通俗度与切入视角）】\n${input.diagnosticContext}`
+            ? `【课前摸底结论（请据此调整切入视角与语言通俗度，但绝不要降低核心概念的含金量）】\n${input.diagnosticContext}`
             : "",
           input.priorMasteredTitles.length
             ? `学习者此前在其他主题已掌握的内容（可直接衔接、减少重复铺垫）：${input.priorMasteredTitles.join("、")}`
@@ -555,7 +555,7 @@ export class GoalsService {
           .join("\n"),
         review: {
           scene: "course_syllabus",
-          contextSummary: `课程大纲设计主题：${input.title}${input.objective ? `；目标：${input.objective}` : ""}`,
+          contextSummary: `课程大纲设计主题：${input.title}${input.objective ? `；目标：${input.objective}` : ""}${input.diagnosticContext ? `；摸底背景：${input.diagnosticContext.slice(0, 120)}` : ""}`,
         },
       });
 

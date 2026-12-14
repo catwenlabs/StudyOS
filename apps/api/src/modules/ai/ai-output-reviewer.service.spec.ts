@@ -145,4 +145,51 @@ describe("AiOutputReviewerService", () => {
       /只算经济账就能预测对方行动吗/
     );
   });
+
+  it("flags fluff syllabus titles in L1 and strips dangling overviewLinks after L2 trims fluff lessons", async () => {
+    const reviewer = new AiOutputReviewerService(makeConfig());
+    const draft = {
+      objective: "理解博弈论核心决策机制",
+      targetLevel: "能分析现实中的激励与博弈结构",
+      lessons: [
+        { key: "l1", title: "博弈论的发展简史与背景介绍", summary: "介绍一下历史。", difficulty: 1 },
+        { key: "l2", title: "占优策略与囚徒困境", summary: "拆解为什么个体理性会导致集体最差结果，理解占优策略的识别方法。", difficulty: 2 },
+        { key: "l3", title: "纳什均衡：谁都不愿单方面变招", summary: "通过价格战与选址博弈建立纳什均衡直觉，看懂稳定点如何形成。", difficulty: 2 },
+        { key: "l4", title: "动态博弈与逆向归纳法", summary: "学会从终局倒推当下最优决策，识别可信承诺与空头威胁。", difficulty: 3 },
+        { key: "l5", title: "信息不对称与信号传递", summary: "理解逆向选择、道德风险以及学历/质保等可信信号的作用机制。", difficulty: 3 },
+        { key: "l6", title: "博弈论的未来趋势与前沿展望", summary: "聊聊未来的趋势。", difficulty: 2 },
+      ],
+      overviewLinks: [
+        { from: "l1", to: "l2", type: "PREREQUISITE", label: "引入" },
+        { from: "l2", to: "l3", type: "PREREQUISITE", label: "递进" },
+        { from: "l3", to: "l4", type: "PREREQUISITE", label: "扩展" },
+        { from: "l4", to: "l5", type: "RELATED", label: "结合" },
+        { from: "l5", to: "l6", type: "RELATED", label: "延伸" },
+      ],
+    };
+
+    const result = await reviewer.review(
+      draft,
+      { scene: "course_syllabus", contextSummary: "博弈论" },
+      async () => ({
+        passed: false,
+        issues: ["砍掉空洞历史与展望水课，保留核心概念"],
+        patched: {
+          lessons: draft.lessons.slice(1, 5),
+        },
+      })
+    );
+
+    assert.equal(result.patched, true);
+    assert.ok(result.issues.some((i) => i.includes("发展简史")));
+    assert.ok(result.issues.some((i) => i.includes("未来趋势")));
+    assert.equal(result.data.lessons.length, 4);
+    // Dangling links referencing removed l1 and l6 must be automatically stripped by post-L1
+    assert.equal(result.data.overviewLinks.length, 3);
+    assert.ok(
+      result.data.overviewLinks.every(
+        (e) => e.from !== "l1" && e.to !== "l6"
+      )
+    );
+  });
 });

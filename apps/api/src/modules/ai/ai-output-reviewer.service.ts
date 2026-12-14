@@ -54,6 +54,9 @@ const VAGUE_QUESTION_PATTERNS = [
   /^(能|可以)?(说说|讲讲|谈谈)你的(想法|感受|理解)(吗)?[？?。！!]*$/,
 ];
 
+const FLUFF_SYLLABUS_TITLE_RE =
+  /(发展简?史|历史沿革|起源与发展|前景与?展望|未来趋势|前沿演进|前沿展望|生态与工具|工具盘点|行业概况|概述与背景|背景介绍|总结与反思|综合实战演练|入门导论)/;
+
 const L2_SCENES = new Set<ReviewScene>([
   "classroom_opening",
   "classroom_turn",
@@ -217,15 +220,44 @@ export class AiOutputReviewerService {
         const dedupedLessons = [];
         for (const l of copy.lessons) {
           if (!l || typeof l !== "object") continue;
-          const title = String((l as Record<string, unknown>).title ?? "").trim();
+          const rec = l as Record<string, unknown>;
+          const title = String(rec.title ?? "").trim();
+          const summary = String(rec.summary ?? "").trim();
           if (!title || seenTitles.has(title)) {
             flags.push(`课程大纲存在重复或空标题：${title || "(空)"}`);
             continue;
+          }
+          if (FLUFF_SYLLABUS_TITLE_RE.test(title)) {
+            flags.push(
+              `章节「${title}」疑似空洞/模板凑数课，请替换为该主题真正不可替代的核心概念课或直接精简`
+            );
+          }
+          if (summary.length < 25) {
+            flags.push(`章节「${title}」简介过短空泛，需写清具体核心概念与解决的问题`);
           }
           seenTitles.add(title);
           dedupedLessons.push(l);
         }
         copy.lessons = dedupedLessons;
+
+        // Clean any dangling overviewLinks referencing removed keys
+        if (Array.isArray(copy.overviewLinks)) {
+          const validKeys = new Set(
+            dedupedLessons
+              .map((l) => String((l as Record<string, unknown>).key ?? "").trim())
+              .filter(Boolean)
+          );
+          if (validKeys.size > 0) {
+            copy.overviewLinks = (copy.overviewLinks as Record<string, unknown>[]).filter(
+              (link) => {
+                if (!link || typeof link !== "object") return false;
+                const from = String(link.from ?? "").trim();
+                const to = String(link.to ?? "").trim();
+                return validKeys.has(from) && validKeys.has(to) && from !== to;
+              }
+            );
+          }
+        }
       }
       return { data: copy as T, flags };
     }
@@ -302,7 +334,12 @@ export class AiOutputReviewerService {
     }
 
     const start = Date.now();
-    const timeoutMs = this.getTimeoutMs();
+    // Syllabus runs only once per course and may rewrite multiple lessons, so allow a slightly higher timeout budget
+    const baseTimeout = this.getTimeoutMs();
+    const timeoutMs =
+      ctx.scene === "course_syllabus"
+        ? Math.max(baseTimeout, 10000)
+        : baseTimeout;
 
     try {
       const { systemPrompt, userPrompt } = this.buildL2Prompt(
@@ -589,9 +626,11 @@ export class AiOutputReviewerService {
         "3. 如需修正，仅在 patched 中返回 {\"tutorMessage\": \"...\", \"quickChoices\": [...]}；无明显问题直接返回 {\"passed\": true}。",
       ],
       course_syllabus: [
-        "1. 检查各章节 title 与 summary：去除重复、空洞、机械堆砌“框架/模块/全景”元话术的表述，确保每节 summary 讲清本节解决什么具体问题。",
-        "2. 检查前置依赖是否明显倒置（如基础概念排在进阶应用之后）。",
-        "3. 如需修正，在 patched 中返回修正后的字段（objective/targetLevel/lessons/overviewLinks），保持 key 一致；无明显问题直接返回 {\"passed\": true}。",
+        "1. 【核心概念覆盖审查（最高优先级）】判断整份大纲是否抓住了该主题真正硬核、不可替代的支柱概念与核心机制；如果遗漏了该领域最核心的关键概念，必须补入或用它替换掉次要/边缘章节。",
+        "2. 【坚决砍掉空洞水课】凡是套用万能模板、放到任何学科都成立的空泛凑数课（如“发展简史/历史沿革”“行业概况/背景介绍”“主流工具与生态盘点”“未来趋势与前沿展望”“总结与反思”），或纯堆砌“框架/模块/全景”元话术的标题，必须直接删除或改写为聚焦具体概念与机制的硬核课。",
+        "3. 【章节精悍与简介扎实】保持 6~10 节高密度课程（宁缺毋滥，不凑数）；每节 summary（45-90字）必须明确写出具体核心概念名称和解决的真实问题。",
+        "4. 【依赖顺序合理】检查前置依赖（PREREQUISITE）是否明显倒置，并确保 overviewLinks 中的 from/to 全部对应保留下来的 lesson key。",
+        "5. 如需修正，在 patched 中返回修正后的完整 lessons（以及同步更新后的 overviewLinks/objective/targetLevel）；若大纲已经紧扣核心概念且无水课，直接返回 {\"passed\": true}。",
       ],
       node_expand: [
         "1. 检查拆出的子章节是否真正落到具体原理、关键机制或实战细节，而不是换个说法重复父章节标题。",
