@@ -6,6 +6,7 @@ dist/
 .env.local
 .env.*.local
 *.log
+logs/
 *.tsbuildinfo
 .DS_Store
 coverage/

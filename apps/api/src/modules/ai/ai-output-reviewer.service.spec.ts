@@ -1,11 +1,19 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { ConfigService } from "@nestjs/config";
 import { AiOutputReviewerService } from "./ai-output-reviewer.service";
 
 function makeConfig(overrides: Record<string, string> = {}): ConfigService {
+  const defaults: Record<string, string> = {
+    AI_REVIEW_LOG_PATH: "",
+  };
+  const merged = { ...defaults, ...overrides };
   return {
-    get: (key: string, defaultVal?: string) => overrides[key] ?? defaultVal,
+    get: (key: string, defaultVal?: string) =>
+      key in merged ? merged[key] : defaultVal,
   } as unknown as ConfigService;
 }
 
@@ -109,5 +117,64 @@ describe("AiOutputReviewerService", () => {
 
     assert.equal(l2Called, false);
     assert.deepEqual(result.data.discoveredInterests, ["篮球", "咖啡"]);
+  });
+
+  it("persists JSONL review diffs and rotates files when exceeding max bytes", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "studyos-review-log-"));
+    const logPath = join(dir, "ai-review.jsonl");
+    try {
+      const reviewer = new AiOutputReviewerService(
+        makeConfig({
+          AI_REVIEW_LOG_PATH: logPath,
+          AI_REVIEW_LOG_MAX_BYTES: "1024",
+          AI_REVIEW_LOG_MAX_FILES: "2",
+        })
+      );
+
+      for (let i = 0; i < 10; i += 1) {
+        await reviewer.review(
+          {
+            evaluation: { score: 80, isCorrect: true },
+            blocks: [
+              {
+                id: `b_${i}`,
+                type: "socratic_prompt",
+                question: `你怎么看？${"测试填充内容".repeat(20)}`,
+              },
+            ],
+          },
+          { scene: "classroom_turn", contextSummary: `轮次 ${i}` },
+          async () => ({
+            passed: false,
+            issues: [`问题 ${i} 过于模糊`],
+            patched: {
+              blocks: [
+                {
+                  id: `b_${i}`,
+                  type: "socratic_prompt",
+                  question: `请举例说明场景 ${i} 中的核心差异。${"优化后内容".repeat(20)}`,
+                },
+              ],
+            },
+          })
+        );
+      }
+
+      await reviewer.flushLogs();
+
+      const activeContent = await readFile(logPath, "utf8");
+      const lines = activeContent.trim().split("\n").map((l) => JSON.parse(l));
+      assert.ok(lines.length >= 1);
+      assert.ok(lines[0].ts);
+      assert.ok(lines[0].before);
+      assert.ok(lines[0].after);
+
+      // Rotation must have created .1 and .2, while never creating .3 (maxFiles=2)
+      await stat(`${logPath}.1`);
+      await stat(`${logPath}.2`);
+      await assert.rejects(() => stat(`${logPath}.3`));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

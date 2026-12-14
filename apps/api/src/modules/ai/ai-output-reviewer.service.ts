@@ -1,5 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { appendFile, mkdir, rename, stat, unlink } from "node:fs/promises";
+import { dirname } from "node:path";
 
 export type ReviewScene =
   | "classroom_opening"
@@ -78,6 +80,8 @@ function getInteractivePromptText(block: Record<string, unknown>): string {
 @Injectable()
 export class AiOutputReviewerService {
   private readonly logger = new Logger(AiOutputReviewerService.name);
+  private writeQueue: Promise<void> = Promise.resolve();
+  private warnedFileError = false;
 
   constructor(private readonly config: ConfigService) {}
 
@@ -90,6 +94,34 @@ export class AiOutputReviewerService {
     const raw = Number(this.config.get<string>("AI_REVIEW_TIMEOUT_MS", "5000"));
     if (!Number.isFinite(raw) || raw < 1000) return 5000;
     return Math.min(raw, 15000);
+  }
+
+  getLogFilePath(): string | null {
+    const raw = this.config.get<string>(
+      "AI_REVIEW_LOG_PATH",
+      "./logs/ai-review.jsonl"
+    );
+    const trimmed = (raw ?? "").trim();
+    return trimmed ? trimmed : null;
+  }
+
+  getLogMaxBytes(): number {
+    const raw = Number(
+      this.config.get<string>("AI_REVIEW_LOG_MAX_BYTES", String(5 * 1024 * 1024))
+    );
+    if (!Number.isFinite(raw) || raw < 1024) return 5 * 1024 * 1024;
+    return raw;
+  }
+
+  getLogMaxFiles(): number {
+    const raw = Number(this.config.get<string>("AI_REVIEW_LOG_MAX_FILES", "3"));
+    if (!Number.isFinite(raw) || raw < 1) return 3;
+    return Math.min(Math.floor(raw), 20);
+  }
+
+  /** Wait for any pending async JSONL log writes (useful in tests & graceful shutdown). */
+  async flushLogs(): Promise<void> {
+    await this.writeQueue;
   }
 
   /**
@@ -336,6 +368,16 @@ export class AiOutputReviewerService {
           this.logger.log(
             `[AI-Review] scene=${ctx.scene} passed=true patched=false latencyMs=${latencyMs}`
           );
+          this.enqueueLogWrite({
+            ts: new Date().toISOString(),
+            scene: ctx.scene,
+            stage: "L2",
+            passed: true,
+            patched: false,
+            latencyMs,
+            context: ctx.contextSummary.slice(0, 200),
+            issues: [],
+          });
         }
         return {
           data: l1.data,
@@ -440,8 +482,11 @@ export class AiOutputReviewerService {
     const beforeSnap = this.extractReviewSnapshot(entry.before, entry.scene);
     const afterSnap = this.extractReviewSnapshot(entry.after, entry.scene);
     const payload = {
+      ts: new Date().toISOString(),
       scene: entry.scene,
       stage: entry.stage,
+      passed: false,
+      patched: true,
       latencyMs: entry.latencyMs,
       context: entry.context.slice(0, 200),
       issues: entry.issues,
@@ -449,6 +494,66 @@ export class AiOutputReviewerService {
       after: afterSnap,
     };
     this.logger.log(`[AI-Review-Diff] ${this.safeSerialize(payload, 10000)}`);
+    this.enqueueLogWrite(payload);
+  }
+
+  private enqueueLogWrite(record: Record<string, unknown>): void {
+    const logPath = this.getLogFilePath();
+    if (!logPath) return;
+
+    const line = `${this.safeSerialize(record, 12000)}\n`;
+    const maxBytes = this.getLogMaxBytes();
+    const maxFiles = this.getLogMaxFiles();
+
+    this.writeQueue = this.writeQueue
+      .then(async () => {
+        await mkdir(dirname(logPath), { recursive: true });
+        await this.rotateIfNeeded(logPath, Buffer.byteLength(line, "utf8"), maxBytes, maxFiles);
+        await appendFile(logPath, line, "utf8");
+      })
+      .catch((err) => {
+        if (!this.warnedFileError) {
+          this.warnedFileError = true;
+          this.logger.warn(
+            `[AI-Review] Failed to persist review log to ${logPath}: ${
+              err instanceof Error ? err.message : String(err)
+            }`
+          );
+        }
+      });
+  }
+
+  private async rotateIfNeeded(
+    logPath: string,
+    incomingBytes: number,
+    maxBytes: number,
+    maxFiles: number
+  ): Promise<void> {
+    let currentSize = 0;
+    try {
+      const info = await stat(logPath);
+      currentSize = info.size;
+    } catch {
+      return; // File does not exist yet
+    }
+
+    if (currentSize + incomingBytes <= maxBytes) {
+      return;
+    }
+
+    // Delete oldest rotated file beyond maxFiles
+    const oldest = `${logPath}.${maxFiles}`;
+    await unlink(oldest).catch(() => {});
+
+    // Shift .2 -> .3, .1 -> .2, etc.
+    for (let i = maxFiles - 1; i >= 1; i -= 1) {
+      const src = `${logPath}.${i}`;
+      const dst = `${logPath}.${i + 1}`;
+      await rename(src, dst).catch(() => {});
+    }
+
+    // Rotate active log file -> .1
+    await rename(logPath, `${logPath}.1`).catch(() => {});
   }
 
   private mergePatchedOutput<T>(
