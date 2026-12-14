@@ -1,31 +1,15 @@
-"use client";
+import { Link, useParams } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { profileReportQueryOptions } from "@/lib/queryClient";
 
-import { use, useEffect, useState } from "react";
-import Link from "next/link";
-import { api, type ProfileReportResponse } from "@/lib/api";
-
-export default function ProfileReportPage({
-  params,
-}: {
-  params: Promise<{ profileId: string }>;
-}) {
-  const { profileId } = use(params);
-  const [report, setReport] = useState<ProfileReportResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    api
-      .getProfileReport(profileId)
-      .then(setReport)
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : "加载报告失败")
-      );
-  }, [profileId]);
+export function ProfileReportPage() {
+  const { profileId } = useParams({ from: "/reports/$profileId" });
+  const { data: report, error } = useQuery(profileReportQueryOptions(profileId));
 
   if (error) {
     return (
       <main className="mx-auto max-w-3xl px-6 py-16 text-center text-red-600 dark:text-red-400">
-        {error}
+        {error instanceof Error ? error.message : "加载报告失败"}
       </main>
     );
   }
@@ -43,7 +27,7 @@ export default function ProfileReportPage({
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link
-            href="/profiles"
+            to="/profiles"
             className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             ← 返回学习档案

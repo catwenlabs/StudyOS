@@ -1,5 +1,3 @@
-"use client";
-
 import {
   type ReactNode,
   useCallback,
@@ -20,6 +18,7 @@ import {
   type Node,
   type ReactFlowInstance,
 } from "@xyflow/react";
+import "@xyflow/react/dist/style.css";
 import dagre from "dagre";
 import type { KnowledgeEdgeDto, KnowledgeNodeDto } from "@studyos/protocol";
 import { useIsDarkMode } from "@/components/theme/ThemeProvider";

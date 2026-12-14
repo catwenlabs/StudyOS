@@ -1,10 +1,9 @@
-"use client";
-
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AgeBand, LearnerProfileDto } from "@studyos/protocol";
-import { api, getAccessToken, setActiveProfileId } from "@/lib/api";
+import { api, setActiveProfileId } from "@/lib/api";
+import { profilesQueryOptions, queryKeys } from "@/lib/queryClient";
 
 const AVATARS = ["🎓", "🧑‍💻", "🧠", "🧭", "🚀", "🌟", "📚", "💼"];
 
@@ -17,10 +16,11 @@ const AGE_LABELS: Record<AgeBand, string> = {
   SENIOR: "资深学习者",
 };
 
-export default function ProfilesPage() {
-  const router = useRouter();
-  const [profiles, setProfiles] = useState<LearnerProfileDto[]>([]);
-  const [loading, setLoading] = useState(true);
+export function ProfilesPage() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { data: profiles = [], isPending } = useQuery(profilesQueryOptions());
+
   const [showForm, setShowForm] = useState(false);
   const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -29,28 +29,10 @@ export default function ProfilesPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function loadProfiles() {
-    if (!getAccessToken()) {
-      router.replace("/login");
-      return;
-    }
-    try {
-      const list = await api.listProfiles();
-      setProfiles(list);
-    } catch {
-      router.replace("/login");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    void loadProfiles();
-  }, []);
-
   function selectProfile(profileId: string) {
     setActiveProfileId(profileId);
-    router.push("/");
+    queryClient.clear();
+    void navigate({ to: "/" });
   }
 
   function openCreateForm() {
@@ -91,8 +73,8 @@ export default function ProfilesPage() {
           avatar,
           ageBand,
         });
-        setProfiles((prev) =>
-          prev.map((p) => (p.id === updated.id ? updated : p))
+        queryClient.setQueryData<LearnerProfileDto[]>(queryKeys.profiles, (prev) =>
+          (prev ?? []).map((p) => (p.id === updated.id ? updated : p))
         );
       } else {
         const created = await api.createProfile({
@@ -100,8 +82,12 @@ export default function ProfilesPage() {
           avatar,
           ageBand,
         });
-        setProfiles((prev) => [...prev, created]);
+        queryClient.setQueryData<LearnerProfileDto[]>(queryKeys.profiles, (prev) => [
+          ...(prev ?? []),
+          created,
+        ]);
       }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.me });
       setName("");
       setEditingProfileId(null);
       setShowForm(false);
@@ -112,7 +98,7 @@ export default function ProfilesPage() {
     }
   }
 
-  if (loading) {
+  if (isPending && profiles.length === 0) {
     return (
       <main className="flex min-h-[calc(100vh-3.5rem)] items-center justify-center text-sm text-[var(--text-secondary)]">
         正在加载学习者档案...
@@ -158,7 +144,8 @@ export default function ProfilesPage() {
                 修改信息
               </button>
               <Link
-                href={`/reports/${profile.id}`}
+                to="/reports/$profileId"
+                params={{ profileId: profile.id }}
                 className="text-[var(--text-secondary)] underline hover:text-[var(--accent)]"
               >
                 学习报告

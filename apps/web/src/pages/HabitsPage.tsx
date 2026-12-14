@@ -1,13 +1,12 @@
-"use client";
-
 import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   FeedbackStyle,
-  LearnerHabitProfileDto,
   PacePreference,
   TeachingStrategy,
 } from "@studyos/protocol";
 import { api } from "@/lib/api";
+import { habitsQueryOptions, queryKeys } from "@/lib/queryClient";
 
 const STRATEGY_NAMES: Record<TeachingStrategy, string> = {
   direct_explain: "分步直讲",
@@ -30,31 +29,31 @@ const EDITABLE_STRATEGIES: TeachingStrategy[] = [
   "visual_chart",
 ];
 
-export default function HabitsPage() {
-  const [habit, setHabit] = useState<LearnerHabitProfileDto | null>(null);
+export function HabitsPage() {
+  const queryClient = useQueryClient();
+  const { data: habit } = useQuery(habitsQueryOptions());
+
   const [interests, setInterests] = useState<string[]>([]);
   const [newInterest, setNewInterest] = useState("");
   const [strategies, setStrategies] = useState<TeachingStrategy[]>([]);
   const [pace, setPace] = useState<PacePreference>("BALANCED");
   const [feedback, setFeedback] = useState<FeedbackStyle>("ENCOURAGING");
+  const [initialized, setInitialized] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    async function load() {
-      const data = await api.getHabits();
-      setHabit(data);
-      setInterests(data.interestAnchors);
-      setStrategies(
-        data.preferredStrategies.filter((s): s is TeachingStrategy =>
-          EDITABLE_STRATEGIES.includes(s as TeachingStrategy)
-        )
-      );
-      setPace(data.pacePreference);
-      setFeedback(data.feedbackStyle);
-    }
-    void load();
-  }, []);
+    if (!habit || initialized) return;
+    setInterests(habit.interestAnchors);
+    setStrategies(
+      habit.preferredStrategies.filter((s): s is TeachingStrategy =>
+        EDITABLE_STRATEGIES.includes(s as TeachingStrategy)
+      )
+    );
+    setPace(habit.pacePreference);
+    setFeedback(habit.feedbackStyle);
+    setInitialized(true);
+  }, [habit, initialized]);
 
   function addInterest() {
     const val = newInterest.trim();
@@ -83,7 +82,7 @@ export default function HabitsPage() {
         pacePreference: pace,
         feedbackStyle: feedback,
       });
-      setHabit(updated);
+      queryClient.setQueryData(queryKeys.habits, updated);
       setSavedMsg("已保存并锁定！下次开课时 AI 导师会自动按你的习性加速教学。");
     } finally {
       setSaving(false);

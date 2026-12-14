@@ -1,22 +1,24 @@
-"use client";
-
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   ActiveSessionSummaryDto,
-  AuthAccountDto,
-  LearnerProfileDto,
   LearningGoalSummaryDto,
   TodayReviewNodeDto,
 } from "@studyos/protocol";
 import {
   api,
   clearAuthSession,
-  getAccessToken,
   getActiveProfileId,
   setActiveProfileId,
 } from "@/lib/api";
+import {
+  activeSessionsQueryOptions,
+  goalsQueryOptions,
+  meQueryOptions,
+  queryKeys,
+  todayReviewsQueryOptions,
+} from "@/lib/queryClient";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 const STAGE_TEXT: Record<string, string> = {
@@ -27,19 +29,48 @@ const STAGE_TEXT: Record<string, string> = {
   COMPLETED: "已完成",
 };
 
-export default function HomePage() {
-  const router = useRouter();
-  const [account, setAccount] = useState<AuthAccountDto | null>(null);
-  const [profiles, setProfiles] = useState<LearnerProfileDto[]>([]);
-  const [activeProfile, setActiveProfile] = useState<LearnerProfileDto | null>(
-    null
-  );
-  const [goals, setGoals] = useState<LearningGoalSummaryDto[]>([]);
-  const [activeSessions, setActiveSessions] = useState<ActiveSessionSummaryDto[]>(
-    []
-  );
-  const [todayReviews, setTodayReviews] = useState<TodayReviewNodeDto[]>([]);
-  const [loading, setLoading] = useState(true);
+export function HomePage() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const meQuery = useQuery(meQueryOptions());
+  const account = meQuery.data?.account ?? null;
+  const profiles = meQuery.data?.profiles ?? [];
+  const savedProfileId = getActiveProfileId();
+  const activeProfile =
+    profiles.find((p) => p.id === savedProfileId) ??
+    profiles.find((p) => p.isDefault) ??
+    profiles[0] ??
+    null;
+
+  useEffect(() => {
+    if (activeProfile && activeProfile.id !== getActiveProfileId()) {
+      setActiveProfileId(activeProfile.id);
+    }
+  }, [activeProfile]);
+
+  useEffect(() => {
+    if (meQuery.isError) {
+      clearAuthSession();
+      queryClient.clear();
+      void navigate({ to: "/login", replace: true });
+    }
+  }, [meQuery.isError, navigate, queryClient]);
+
+  const dataEnabled = Boolean(activeProfile);
+  const goalsQuery = useQuery({ ...goalsQueryOptions(), enabled: dataEnabled });
+  const sessionsQuery = useQuery({
+    ...activeSessionsQueryOptions(),
+    enabled: dataEnabled,
+  });
+  const reviewsQuery = useQuery({
+    ...todayReviewsQueryOptions(),
+    enabled: dataEnabled,
+  });
+
+  const goals = goalsQuery.data ?? [];
+  const activeSessions = sessionsQuery.data ?? [];
+  const todayReviews = reviewsQuery.data ?? [];
 
   const [newTitle, setNewTitle] = useState("");
   const [newObjective, setNewObjective] = useState("");
@@ -47,7 +78,7 @@ export default function HomePage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Pre-course lightweight diagnostic modal state (zero difficulty dropdowns)
+  // Pre-course lightweight diagnostic modal state
   const [diagOpen, setDiagOpen] = useState(false);
   const [diagLoading, setDiagLoading] = useState(false);
   const [diagHistory, setDiagHistory] = useState<
@@ -70,44 +101,6 @@ export default function HomePage() {
     return () => window.clearInterval(timer);
   }, [creatingGoal]);
 
-  useEffect(() => {
-    async function init() {
-      if (!getAccessToken()) {
-        router.replace("/login");
-        return;
-      }
-      try {
-        const res = await api.me();
-        setAccount(res.account);
-        setProfiles(res.profiles);
-        const savedId = getActiveProfileId();
-        const found =
-          res.profiles.find((p) => p.id === savedId) ??
-          res.profiles.find((p) => p.isDefault) ??
-          res.profiles[0] ??
-          null;
-        if (found) {
-          setActiveProfile(found);
-          setActiveProfileId(found.id);
-          const [goalList, sessionList, reviewList] = await Promise.all([
-            api.listGoals(),
-            api.listActiveSessions(),
-            api.getTodayReviews(),
-          ]);
-          setGoals(goalList);
-          setActiveSessions(sessionList);
-          setTodayReviews(reviewList);
-        }
-      } catch {
-        clearAuthSession();
-        router.replace("/login");
-      } finally {
-        setLoading(false);
-      }
-    }
-    void init();
-  }, [router]);
-
   async function createAndEnterCourse(diagnosticContext?: string) {
     setCreatingGoal(true);
     setDiagStep(1);
@@ -119,6 +112,10 @@ export default function HomePage() {
         objective: newObjective.trim() || undefined,
         diagnosticContext,
       });
+      queryClient.setQueryData(queryKeys.graph(graph.goal.id), graph);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.goals });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+
       const firstNode = graph.nodes[0];
       if (firstNode) {
         setDiagStep(2);
@@ -130,9 +127,17 @@ export default function HomePage() {
           mode: "LEARN",
           forceNew: false,
         });
-        router.push(`/classroom/${session.id}`);
+        queryClient.setQueryData(queryKeys.classroom(session.id), session);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.activeSessions });
+        await navigate({
+          to: "/classroom/$sessionId",
+          params: { sessionId: session.id },
+        });
       } else {
-        router.push(`/goals/${graph.goal.id}`);
+        await navigate({
+          to: "/goals/$goalId",
+          params: { goalId: graph.goal.id },
+        });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "创建课程失败");
@@ -208,7 +213,11 @@ export default function HomePage() {
         mode: "QUICK_REVIEW",
         forceNew: true,
       });
-      router.push(`/classroom/${session.id}`);
+      queryClient.setQueryData(queryKeys.classroom(session.id), session);
+      await navigate({
+        to: "/classroom/$sessionId",
+        params: { sessionId: session.id },
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "启动快速复习失败");
     }
@@ -220,33 +229,51 @@ export default function HomePage() {
   ) {
     e.preventDefault();
     e.stopPropagation();
-    if (!window.confirm(`确定要删除课程「${goal.title}」吗？相关学习进度和课堂记录会一并清除。`)) {
+    if (
+      !window.confirm(
+        `确定要删除课程「${goal.title}」吗？相关学习进度和课堂记录会一并清除。`
+      )
+    ) {
       return;
     }
 
-    const prevGoals = goals;
-    const prevSessions = activeSessions;
-    const prevReviews = todayReviews;
-    setGoals((prev) => prev.filter((g) => g.id !== goal.id));
-    setActiveSessions((prev) => prev.filter((s) => s.goalId !== goal.id));
-    setTodayReviews((prev) => prev.filter((r) => r.goalId !== goal.id));
+    const prevGoals = queryClient.getQueryData<LearningGoalSummaryDto[]>(queryKeys.goals);
+    const prevSessions = queryClient.getQueryData<ActiveSessionSummaryDto[]>(
+      queryKeys.activeSessions
+    );
+    const prevReviews = queryClient.getQueryData<TodayReviewNodeDto[]>(
+      queryKeys.todayReviews
+    );
+
+    queryClient.setQueryData<LearningGoalSummaryDto[]>(queryKeys.goals, (prev) =>
+      (prev ?? []).filter((g) => g.id !== goal.id)
+    );
+    queryClient.setQueryData<ActiveSessionSummaryDto[]>(
+      queryKeys.activeSessions,
+      (prev) => (prev ?? []).filter((s) => s.goalId !== goal.id)
+    );
+    queryClient.setQueryData<TodayReviewNodeDto[]>(queryKeys.todayReviews, (prev) =>
+      (prev ?? []).filter((r) => r.goalId !== goal.id)
+    );
 
     try {
       await api.deleteGoal(goal.id);
+      queryClient.removeQueries({ queryKey: queryKeys.graph(goal.id) });
     } catch (err) {
-      setGoals(prevGoals);
-      setActiveSessions(prevSessions);
-      setTodayReviews(prevReviews);
+      queryClient.setQueryData(queryKeys.goals, prevGoals);
+      queryClient.setQueryData(queryKeys.activeSessions, prevSessions);
+      queryClient.setQueryData(queryKeys.todayReviews, prevReviews);
       setError(err instanceof Error ? err.message : "删除课程失败");
     }
   }
 
   function onLogout() {
     clearAuthSession();
-    router.replace("/login");
+    queryClient.clear();
+    void navigate({ to: "/login", replace: true });
   }
 
-  if (loading || !activeProfile || !account) {
+  if (!activeProfile || !account) {
     return (
       <main className="flex min-h-screen items-center justify-center text-sm text-[var(--text-secondary)]">
         正在进入 StudyOS...
@@ -260,7 +287,7 @@ export default function HomePage() {
         <div className="mx-auto flex h-full max-w-6xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-2.5">
             <Link
-              href="/"
+              to="/"
               className="text-lg font-bold tracking-tight text-[var(--accent)] transition hover:opacity-80"
             >
               StudyOS
@@ -270,19 +297,20 @@ export default function HomePage() {
           {/* Desktop Nav */}
           <nav className="hidden items-center gap-3 text-sm md:flex">
             <Link
-              href="/habits"
+              to="/habits"
               className="rounded-lg px-2.5 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
             >
               学习画像
             </Link>
             <Link
-              href={`/reports/${activeProfile.id}`}
+              to="/reports/$profileId"
+              params={{ profileId: activeProfile.id }}
               className="rounded-lg px-2.5 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
             >
               学习报告
             </Link>
             <Link
-              href="/settings"
+              to="/settings"
               className="rounded-lg px-2.5 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
             >
               模型设置
@@ -292,7 +320,7 @@ export default function HomePage() {
             </span>
             <ThemeToggle />
             <Link
-              href="/profiles"
+              to="/profiles"
               className="flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-1.5 font-medium transition hover:border-[var(--accent)]"
             >
               <span>{activeProfile.avatar}</span>
@@ -313,7 +341,7 @@ export default function HomePage() {
           <div className="flex items-center gap-2 md:hidden">
             <ThemeToggle variant="cycle" />
             <Link
-              href="/profiles"
+              to="/profiles"
               className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-page)] px-2.5 py-1 text-xs font-medium"
             >
               <span>{activeProfile.avatar}</span>
@@ -335,21 +363,22 @@ export default function HomePage() {
           <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-3 md:hidden">
             <div className="grid grid-cols-3 gap-2 text-center text-xs font-medium">
               <Link
-                href="/habits"
+                to="/habits"
                 onClick={() => setMobileMenuOpen(false)}
                 className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] py-2.5 text-[var(--text-primary)]"
               >
                 学习画像
               </Link>
               <Link
-                href={`/reports/${activeProfile.id}`}
+                to="/reports/$profileId"
+                params={{ profileId: activeProfile.id }}
                 onClick={() => setMobileMenuOpen(false)}
                 className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] py-2.5 text-[var(--text-primary)]"
               >
                 学习报告
               </Link>
               <Link
-                href="/settings"
+                to="/settings"
                 onClick={() => setMobileMenuOpen(false)}
                 className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] py-2.5 text-[var(--text-primary)]"
               >
@@ -431,7 +460,8 @@ export default function HomePage() {
                 {activeSessions.map((s) => (
                   <Link
                     key={s.id}
-                    href={`/classroom/${s.id}`}
+                    to="/classroom/$sessionId"
+                    params={{ sessionId: s.id }}
                     className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-4 py-3 transition hover:border-[var(--accent)]"
                   >
                     <div>
@@ -514,7 +544,8 @@ export default function HomePage() {
                       <div className="flex items-start justify-between gap-2">
                         <h3 className="text-base font-semibold group-hover:text-[var(--accent)]">
                           <Link
-                            href={`/goals/${g.id}`}
+                            to="/goals/$goalId"
+                            params={{ goalId: g.id }}
                             className="after:absolute after:inset-0 focus:outline-none"
                           >
                             {g.title}
@@ -668,7 +699,7 @@ export default function HomePage() {
                 <button
                   type="submit"
                   disabled={diagLoading || !diagInput.trim()}
-                  className="shrink-0 rounded-xl bg-[var(--accent-solid)] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40"
+                  className="shrink-0 rounded-xl bg-[var(--accent-solid)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40"
                 >
                   发送
                 </button>

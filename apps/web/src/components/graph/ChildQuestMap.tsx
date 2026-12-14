@@ -1,5 +1,3 @@
-"use client";
-
 import type { KnowledgeNodeDto } from "@studyos/protocol";
 
 interface ChildQuestMapProps {

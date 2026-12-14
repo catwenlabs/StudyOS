@@ -1,30 +1,15 @@
-"use client";
-
-import { use, useEffect, useState } from "react";
-import dynamic from "next/dynamic";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, X } from "lucide-react";
-import type {
-  KnowledgeNodeDto,
-  LearnerProfileDto,
-  LearningGraphDto,
-} from "@studyos/protocol";
-import { api, getActiveProfileId } from "@/lib/api";
+import type { KnowledgeNodeDto, LearningGraphDto } from "@studyos/protocol";
+import { api } from "@/lib/api";
+import { graphQueryOptions, queryKeys } from "@/lib/queryClient";
 
-const YouthLearningGraph = dynamic(
-  () =>
-    import("@/components/graph/YouthLearningGraph").then(
-      (mod) => mod.YouthLearningGraph
-    ),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-[520px] items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-sm text-[var(--text-secondary)]">
-        正在加载知识图谱...
-      </div>
-    ),
-  }
+const YouthLearningGraph = lazy(() =>
+  import("@/components/graph/YouthLearningGraph").then((mod) => ({
+    default: mod.YouthLearningGraph,
+  }))
 );
 
 const STATUS_META: Record<
@@ -53,18 +38,17 @@ const STATUS_META: Record<
   },
 };
 
-export default function GoalCoursePage({
-  params,
-}: {
-  params: Promise<{ goalId: string }>;
-}) {
-  const { goalId } = use(params);
-  const router = useRouter();
-  const [profile, setProfile] = useState<LearnerProfileDto | null>(null);
-  const [graph, setGraph] = useState<LearningGraphDto | null>(null);
+export function GoalCoursePage() {
+  const { goalId } = useParams({ from: "/goals/$goalId" });
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const { data: graph, isPending, error: loadError } = useQuery(
+    graphQueryOptions(goalId)
+  );
+
   const [activeTab, setActiveTab] = useState<"course" | "graph">("course");
-  const [selectedNode, setSelectedNode] = useState<KnowledgeNodeDto | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [busyNodeId, setBusyNodeId] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [regenOpen, setRegenOpen] = useState(false);
@@ -73,6 +57,11 @@ export default function GoalCoursePage({
   const [regenSeconds, setRegenSeconds] = useState(0);
   const [regenError, setRegenError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const selectedNode =
+    graph && selectedNodeId
+      ? graph.nodes.find((n) => n.id === selectedNodeId) ?? null
+      : null;
 
   useEffect(() => {
     if (!regenerating) {
@@ -85,31 +74,6 @@ export default function GoalCoursePage({
     return () => window.clearInterval(timer);
   }, [regenerating]);
 
-  async function loadAll() {
-    try {
-      const [meRes, graphRes] = await Promise.all([
-        api.me(),
-        api.getGraph(goalId),
-      ]);
-      const activeId = getActiveProfileId();
-      const found =
-        meRes.profiles.find((p) => p.id === activeId) ?? meRes.profiles[0] ?? null;
-      setProfile(found);
-      setGraph(graphRes);
-      setSelectedNode((prev) =>
-        prev ? graphRes.nodes.find((n) => n.id === prev.id) ?? null : null
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "加载课程失败");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    void loadAll();
-  }, [goalId]);
-
   async function onStartLesson(node: KnowledgeNodeDto) {
     setBusyNodeId(node.id);
     setBusyAction("start");
@@ -120,7 +84,12 @@ export default function GoalCoursePage({
         mode: "LEARN",
         forceNew: false,
       });
-      router.push(`/classroom/${session.id}`);
+      queryClient.setQueryData(queryKeys.classroom(session.id), session);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.activeSessions });
+      await navigate({
+        to: "/classroom/$sessionId",
+        params: { sessionId: session.id },
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "进入课堂失败");
       setBusyNodeId(null);
@@ -134,7 +103,8 @@ export default function GoalCoursePage({
     setError(null);
     try {
       await api.skipNode(goalId, node.id);
-      await loadAll();
+      await queryClient.invalidateQueries({ queryKey: queryKeys.graph(goalId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.goals });
     } catch (err) {
       setError(err instanceof Error ? err.message : "跳过失败");
     } finally {
@@ -149,7 +119,8 @@ export default function GoalCoursePage({
     setError(null);
     try {
       const updated = await api.expandNode(goalId, node.id);
-      setGraph(updated);
+      queryClient.setQueryData(queryKeys.graph(goalId), updated);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.goals });
     } catch (err) {
       setError(err instanceof Error ? err.message : "拆分知识点失败");
     } finally {
@@ -162,9 +133,7 @@ export default function GoalCoursePage({
     if (!graph) return;
     setError(null);
     const prevGraph = graph;
-    const prevSelected = selectedNode;
 
-    // Optimistic removal of target + its descendants (zero page flicker)
     const toRemove = new Set<string>([node.id]);
     let added = true;
     while (added) {
@@ -181,7 +150,7 @@ export default function GoalCoursePage({
     const nextEdges = graph.edges.filter(
       (e) => !toRemove.has(e.sourceNodeId) && !toRemove.has(e.targetNodeId)
     );
-    setGraph({
+    const optimistic: LearningGraphDto = {
       ...graph,
       goal: {
         ...graph.goal,
@@ -192,17 +161,17 @@ export default function GoalCoursePage({
       },
       nodes: nextNodes,
       edges: nextEdges,
-    });
-    if (selectedNode && toRemove.has(selectedNode.id)) {
-      setSelectedNode(null);
+    };
+    queryClient.setQueryData(queryKeys.graph(goalId), optimistic);
+    if (selectedNodeId && toRemove.has(selectedNodeId)) {
+      setSelectedNodeId(null);
     }
 
     try {
       await api.deleteNode(goalId, node.id);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.goals });
     } catch (err) {
-      // Roll back on failure
-      setGraph(prevGraph);
-      setSelectedNode(prevSelected);
+      queryClient.setQueryData(queryKeys.graph(goalId), prevGraph);
       setError(err instanceof Error ? err.message : "删除细化课时失败");
     }
   }
@@ -218,7 +187,11 @@ export default function GoalCoursePage({
     }
     try {
       await api.deleteGoal(goalId);
-      router.replace("/");
+      queryClient.removeQueries({ queryKey: queryKeys.graph(goalId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.goals });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.activeSessions });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.todayReviews });
+      await navigate({ to: "/", replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "删除课程失败");
     }
@@ -234,8 +207,11 @@ export default function GoalCoursePage({
       const updated = await api.regenerateGoal(goalId, {
         feedback: regenFeedback.trim() || undefined,
       });
-      setGraph(updated);
-      setSelectedNode(null);
+      queryClient.setQueryData(queryKeys.graph(goalId), updated);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.goals });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.activeSessions });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.todayReviews });
+      setSelectedNodeId(null);
       setActiveTab("course");
       setRegenFeedback("");
       setRegenOpen(false);
@@ -277,19 +253,33 @@ export default function GoalCoursePage({
     return null;
   }
 
-  if (loading) {
+  if (isPending && !graph) {
     return (
-      <main className="flex min-h-[calc(100vh-3.5rem)] items-center justify-center text-sm text-[var(--text-secondary)]">
-        正在加载课程...
-      </main>
+      <div className="min-h-[calc(100vh-3.5rem)]">
+        <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-card)]">
+          <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
+            <div className="h-6 w-52 animate-pulse rounded bg-[var(--bg-elevated)]" />
+            <div className="h-6 w-28 animate-pulse rounded bg-[var(--bg-elevated)]" />
+          </div>
+        </div>
+        <main className="mx-auto max-w-6xl space-y-6 px-6 py-6">
+          <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6">
+            <div className="h-4 w-28 animate-pulse rounded bg-[var(--bg-elevated)]" />
+            <div className="h-6 w-64 animate-pulse rounded bg-[var(--bg-elevated)]" />
+            <div className="h-4 w-full max-w-xl animate-pulse rounded bg-[var(--bg-elevated)]" />
+          </div>
+        </main>
+      </div>
     );
   }
 
   if (!graph) {
     return (
       <main className="mx-auto max-w-2xl px-6 py-16 text-center">
-        <p className="text-red-600 dark:text-red-400">{error || "未找到该课程"}</p>
-        <Link href="/" className="mt-4 inline-block text-sm text-[var(--accent)] underline">
+        <p className="text-red-600 dark:text-red-400">
+          {error || (loadError instanceof Error ? loadError.message : "未找到该课程")}
+        </p>
+        <Link to="/" className="mt-4 inline-block text-sm text-[var(--accent)] underline">
           返回首页
         </Link>
       </main>
@@ -408,8 +398,7 @@ export default function GoalCoursePage({
 
         {graph.priorMasteredHints.length > 0 && (
           <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-200">
-            ✨ AI 备课已自动衔接你此前掌握的概念（{graph.priorMasteredHints.join("、")}
-            ），无需重复学习。
+            ✨ AI 备课已自动衔接你此前掌握的概念（{graph.priorMasteredHints.join("、")}），避免重复讲解。
           </div>
         )}
 
@@ -419,7 +408,7 @@ export default function GoalCoursePage({
           </div>
         )}
 
-        {/* Secondary View Switcher: Course Outline (default) vs Knowledge Graph */}
+        {/* Secondary View Switcher */}
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)]">
           <div className="flex gap-6">
             <button
@@ -450,7 +439,7 @@ export default function GoalCoursePage({
           </span>
         </div>
 
-        {/* Tab 1: Framework Outline */}
+        {/* Tab 1: Course Outline */}
         {activeTab === "course" ? (
           <div className="space-y-3">
             {(() => {
@@ -478,174 +467,184 @@ export default function GoalCoursePage({
                         <span className="text-xs font-semibold text-[var(--text-muted)]">
                           {depth === 0 ? `第 ${topLessonNum} 课` : "↳ 细化"}
                         </span>
-                          <h3 className="text-base font-semibold text-[var(--text-primary)]">
-                            {node.title}
-                          </h3>
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${st.className}`}
-                          >
-                            {st.label}
+                        <h3 className="text-base font-semibold text-[var(--text-primary)]">
+                          {node.title}
+                        </h3>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${st.className}`}
+                        >
+                          {st.label}
+                        </span>
+                        {node.masteryScore > 0 && (
+                          <span className="text-xs text-[var(--text-secondary)]">
+                            掌握度 {node.masteryScore}%
                           </span>
-                          {node.masteryScore > 0 && (
-                            <span className="text-xs text-[var(--text-secondary)]">
-                              掌握度 {node.masteryScore}%
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                          {node.summary}
-                        </p>
+                        )}
                       </div>
+                      <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                        {node.summary}
+                      </p>
+                    </div>
 
-                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onStartLesson(node)}
+                        disabled={isBusy}
+                        className="rounded-xl bg-[var(--accent-solid)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                      >
+                        {isBusy && busyAction === "start"
+                          ? "进入中..."
+                          : node.status === "MASTERED"
+                            ? "再去复习"
+                            : "进入课堂"}
+                      </button>
+
+                      {node.status !== "SKIPPED" && node.status !== "MASTERED" && (
                         <button
                           type="button"
-                          onClick={() => onStartLesson(node)}
+                          onClick={() => onSkip(node)}
                           disabled={isBusy}
-                          className="rounded-xl bg-[var(--accent-solid)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                          className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-2 text-xs text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:opacity-40"
                         >
-                          {isBusy && busyAction === "start"
-                            ? "进入中..."
-                            : node.status === "MASTERED"
-                              ? "再去复习"
-                              : "进入课堂"}
+                          我已会
                         </button>
+                      )}
 
-                        {node.status !== "SKIPPED" && node.status !== "MASTERED" && (
-                          <button
-                            type="button"
-                            onClick={() => onSkip(node)}
-                            disabled={isBusy}
-                            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-2 text-xs text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:opacity-40"
-                          >
-                            我已会
-                          </button>
-                        )}
+                      {!expandReason && (
+                        <button
+                          type="button"
+                          onClick={() => onExpand(node)}
+                          disabled={isBusy}
+                          title="想深入细节？拆出 3 个原理与实战子章节"
+                          className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-2 text-xs text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                        >
+                          {isBusy && busyAction === "expand" ? "细化中..." : "细化章节"}
+                        </button>
+                      )}
 
-                        {!expandReason && (
-                          <button
-                            type="button"
-                            onClick={() => onExpand(node)}
-                            disabled={isBusy}
-                            title="想深入细节？拆出 3 个原理与实战子章节"
-                            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-2 text-xs text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:opacity-40"
-                          >
-                            {isBusy && busyAction === "expand" ? "细化中..." : "细化章节"}
-                          </button>
-                        )}
-
-                        {node.parentNodeId && (
-                          <button
-                            type="button"
-                            onClick={() => onDeleteSubNode(node)}
-                            disabled={isBusy}
-                            className="rounded-xl border border-red-200 bg-[var(--bg-card)] px-3 py-2 text-xs text-red-600 hover:border-red-300 hover:bg-red-50 disabled:opacity-40 dark:border-red-900/70 dark:text-red-400 dark:hover:border-red-700 dark:hover:bg-red-950/50"
-                          >
-                            删除
-                          </button>
-                        )}
-                      </div>
+                      {node.parentNodeId && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteSubNode(node)}
+                          disabled={isBusy}
+                          className="rounded-xl border border-red-200 bg-[var(--bg-card)] px-3 py-2 text-xs text-red-600 hover:border-red-300 hover:bg-red-50 disabled:opacity-40 dark:border-red-900/70 dark:text-red-400 dark:hover:border-red-700 dark:hover:bg-red-950/50"
+                        >
+                          删除
+                        </button>
+                      )}
                     </div>
-                  );
-                });
-              })()}
-            </div>
+                  </div>
+                );
+              });
+            })()}
+          </div>
         ) : (
-          /* Tab 2: Secondary Knowledge Graph View */
+          /* Tab 2: Lazy-loaded Knowledge Graph View */
           <div className="grid gap-6 lg:grid-cols-12">
             <div className="lg:col-span-12">
               <div className="mb-3 flex flex-wrap items-center gap-4 text-xs text-[var(--text-secondary)]">
                 <span>实线箭头：前置依赖</span>
-                <span className="text-purple-600 dark:text-purple-400">虚线箭头：横向关联</span>
+                <span className="text-purple-600 dark:text-purple-400">
+                  虚线箭头：横向关联
+                </span>
                 <span>点击任意节点查看详情或直接进入课堂</span>
               </div>
-              <YouthLearningGraph
-                nodes={graph.nodes}
-                edges={graph.edges}
-                selectedNodeId={selectedNode?.id ?? null}
-                onSelectNode={setSelectedNode}
-                onClearSelection={() => setSelectedNode(null)}
-                overlay={
-                  selectedNode ? (
-                    <div className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:p-6">
-                      <div
-                        className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border-strong)] md:hidden"
-                        aria-hidden="true"
-                      />
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent)]">
-                            难度 Lv.{selectedNode.difficulty}
-                          </span>
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_META[selectedNode.status].className}`}
-                          >
-                            {STATUS_META[selectedNode.status].label}
-                          </span>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <span className="text-xs font-semibold text-[var(--text-secondary)]">
-                            掌握度 {selectedNode.masteryScore}%
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedNode(null)}
-                            title="收起详情面板"
-                            aria-label="收起详情面板"
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                          >
-                            <X className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <h2 className="mt-3 text-lg font-semibold text-[var(--text-primary)]">
-                        {selectedNode.title}
-                      </h2>
-                      <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
-                        {selectedNode.summary}
-                      </p>
-
-                      <div className="mt-5 space-y-2.5">
-                        <button
-                          type="button"
-                          onClick={() => onStartLesson(selectedNode)}
-                          disabled={busyAction !== null}
-                          className="w-full rounded-xl bg-[var(--accent-solid)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
-                        >
-                          进入课堂
-                        </button>
-
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => onSkip(selectedNode)}
-                            disabled={
-                              busyAction !== null ||
-                              selectedNode.status === "SKIPPED"
-                            }
-                            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-2 text-xs font-medium disabled:opacity-40"
-                          >
-                            标记我已会
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => onExpand(selectedNode)}
-                            disabled={
-                              busyAction !== null ||
-                              getExpandDisabledReason(selectedNode) !== null
-                            }
-                            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-2 text-xs font-medium disabled:opacity-40"
-                          >
-                            {getExpandDisabledReason(selectedNode) ?? "拆细知识点"}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ) : null
+              <Suspense
+                fallback={
+                  <div className="flex h-[520px] items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-sm text-[var(--text-secondary)]">
+                    正在加载知识图谱...
+                  </div>
                 }
-              />
+              >
+                <YouthLearningGraph
+                  nodes={graph.nodes}
+                  edges={graph.edges}
+                  selectedNodeId={selectedNode?.id ?? null}
+                  onSelectNode={(n) => setSelectedNodeId(n.id)}
+                  onClearSelection={() => setSelectedNodeId(null)}
+                  overlay={
+                    selectedNode ? (
+                      <div className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:p-6">
+                        <div
+                          className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border-strong)] md:hidden"
+                          aria-hidden="true"
+                        />
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent)]">
+                              难度 Lv.{selectedNode.difficulty}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_META[selectedNode.status].className}`}
+                            >
+                              {STATUS_META[selectedNode.status].label}
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                              掌握度 {selectedNode.masteryScore}%
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedNodeId(null)}
+                              title="收起详情面板"
+                              aria-label="收起详情面板"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                            >
+                              <X className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <h2 className="mt-3 text-lg font-semibold text-[var(--text-primary)]">
+                          {selectedNode.title}
+                        </h2>
+                        <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
+                          {selectedNode.summary}
+                        </p>
+
+                        <div className="mt-5 space-y-2.5">
+                          <button
+                            type="button"
+                            onClick={() => onStartLesson(selectedNode)}
+                            disabled={busyAction !== null}
+                            className="w-full rounded-xl bg-[var(--accent-solid)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                          >
+                            进入课堂
+                          </button>
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => onSkip(selectedNode)}
+                              disabled={
+                                busyAction !== null ||
+                                selectedNode.status === "SKIPPED"
+                              }
+                              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-2 text-xs font-medium disabled:opacity-40"
+                            >
+                              标记我已会
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => onExpand(selectedNode)}
+                              disabled={
+                                busyAction !== null ||
+                                getExpandDisabledReason(selectedNode) !== null
+                              }
+                              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-2 text-xs font-medium disabled:opacity-40"
+                            >
+                              {getExpandDisabledReason(selectedNode) ?? "拆细知识点"}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : null
+                  }
+                />
+              </Suspense>
             </div>
           </div>
         )}

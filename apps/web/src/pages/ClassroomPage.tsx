@@ -1,0 +1,577 @@
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import type { ClassroomSessionDto, TeachingBlock } from "@studyos/protocol";
+import { api } from "@/lib/api";
+import {
+  classroomQueryOptions,
+  graphQueryOptions,
+  queryKeys,
+} from "@/lib/queryClient";
+import { TeachingBlockRenderer } from "@/components/blocks/TeachingBlockRenderer";
+
+const STAGE_LABEL: Record<string, string> = {
+  DIAGNOSE: "摸底了解",
+  ANCHOR: "建立直觉",
+  MASTER: "深入互动",
+  PROVE: "实战检验",
+  COMPLETED: "已完成",
+};
+
+const STRATEGY_LABEL: Record<string, string> = {
+  direct_explain: "分步直讲",
+  analogy_story: "兴趣类比/故事",
+  socratic_probe: "苏格拉底追问",
+  feynman_teachback: "费曼反向教学",
+  contrast_boundary: "概念对比辨析",
+  counterexample_shock: "反例冲击",
+  visual_chart: "图表推导",
+  prerequisite_backtrack: "堂内前置补课",
+};
+
+const REMARK_PLUGINS = [remarkGfm];
+
+interface ComposerProps {
+  sending: boolean;
+  masteryScore: number;
+  onSubmit: (payload: { message: string }) => void;
+  onManualComplete: () => void;
+}
+
+/**
+ * Isolated composer component so keystrokes NEVER trigger re-renders of the
+ * conversation history, Markdown blocks, or KaTeX formulas.
+ */
+const ClassroomComposer = memo(function ClassroomComposer({
+  sending,
+  masteryScore,
+  onSubmit,
+  onManualComplete,
+}: ComposerProps) {
+  const [input, setInput] = useState("");
+
+  function handleFormSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = input.trim();
+    if (!trimmed || sending) return;
+    setInput("");
+    onSubmit({ message: trimmed });
+  }
+
+  return (
+    <footer className="sticky bottom-0 border-t border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-3">
+      <div className="mx-auto max-w-6xl space-y-2">
+        <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible">
+          <button
+            type="button"
+            disabled={sending}
+            onClick={() =>
+              onSubmit({ message: "我理解了，请继续下一步或给我一个检验题。" })
+            }
+            className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-40"
+          >
+            继续下一步
+          </button>
+          <button
+            type="button"
+            disabled={sending}
+            onClick={() =>
+              onSubmit({ message: "这里还不太懂，请换一个更直观的例子讲一遍。" })
+            }
+            className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-40"
+          >
+            没太懂，换种讲法
+          </button>
+          <button
+            type="button"
+            disabled={sending}
+            onClick={() =>
+              onSubmit({
+                message: "请出一道实战小测验考考我，检验我是不是真懂了。",
+              })
+            }
+            className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-40"
+          >
+            出题考考我
+          </button>
+          {masteryScore >= 80 && (
+            <button
+              type="button"
+              disabled={sending}
+              onClick={onManualComplete}
+              className="shrink-0 rounded-full border border-emerald-300 bg-emerald-50 px-3.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-40 dark:border-emerald-700/70 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-900/60 sm:ml-auto"
+            >
+              ✓ 已掌握 {masteryScore}% · 完成本课
+            </button>
+          )}
+        </div>
+
+        <form onSubmit={handleFormSubmit} className="flex gap-2 sm:gap-3">
+          <input
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            disabled={sending}
+            placeholder="输入你的回答、推导过程或追问..."
+            className="min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--accent)] sm:px-4 sm:py-3"
+          />
+          <button
+            type="submit"
+            disabled={sending || !input.trim()}
+            className="shrink-0 rounded-xl bg-[var(--accent-solid)] px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-40 sm:px-6 sm:py-3"
+          >
+            发送
+          </button>
+        </form>
+      </div>
+    </footer>
+  );
+});
+
+export function ClassroomPage() {
+  const { sessionId } = useParams({ from: "/classroom/$sessionId" });
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const sessionQuery = useQuery(classroomQueryOptions(sessionId));
+  const session = sessionQuery.data ?? null;
+
+  // Non-blocking background query solely to determine the next recommended lesson
+  const graphQuery = useQuery({
+    ...graphQueryOptions(session?.goalId ?? ""),
+    enabled: Boolean(session?.goalId),
+  });
+
+  const [sending, setSending] = useState(false);
+  const [goingNext, setGoingNext] = useState(false);
+  const [restarting, setRestarting] = useState(false);
+  const [streamingBlocks, setStreamingBlocks] = useState<TeachingBlock[]>([]);
+  const [stageReason, setStageReason] = useState<string | null>(null);
+  const [completedNextNodeId, setCompletedNextNodeId] = useState<string | null | undefined>(
+    undefined
+  );
+  const [error, setError] = useState<string | null>(null);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setError(null);
+    setStreamingBlocks([]);
+    setStageReason(null);
+    setGoingNext(false);
+    setRestarting(false);
+    setCompletedNextNodeId(undefined);
+  }, [sessionId]);
+
+  const derivedNextNodeId = useMemo(() => {
+    if (completedNextNodeId !== undefined) return completedNextNodeId;
+    if (!session || !graphQuery.data) return null;
+    const nodes = graphQuery.data.nodes;
+    const currentIdx = nodes.findIndex((n) => n.id === session.nodeId);
+    if (currentIdx < 0) return null;
+    const afterCurrent = nodes
+      .slice(currentIdx + 1)
+      .find((n) => n.status !== "MASTERED" && n.status !== "SKIPPED");
+    return afterCurrent?.id ?? null;
+  }, [completedNextNodeId, session, graphQuery.data]);
+
+  const turnCountForScroll = session?.turns.length ?? 0;
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [turnCountForScroll, streamingBlocks.length]);
+
+  const updateCachedSession = useCallback(
+    (updater: (prev: ClassroomSessionDto) => ClassroomSessionDto) => {
+      queryClient.setQueryData<ClassroomSessionDto>(
+        queryKeys.classroom(sessionId),
+        (prev) => (prev ? updater(prev) : prev)
+      );
+    },
+    [queryClient, sessionId]
+  );
+
+  const submitResponse = useCallback(
+    async (payload: {
+      message: string;
+      questionId?: string;
+      selectedChoiceIds?: string[];
+    }) => {
+      const current = queryClient.getQueryData<ClassroomSessionDto>(
+        queryKeys.classroom(sessionId)
+      );
+      if (!current || sending || !payload.message.trim()) return;
+      setError(null);
+      setSending(true);
+      setStreamingBlocks([]);
+
+      const optimisticLearnerTurn = {
+        id: `local_${Date.now()}`,
+        turnIndex: current.turns.length + 1,
+        role: "LEARNER" as const,
+        rawText: payload.message.trim(),
+        blocks: [],
+        strategyUsed: null,
+        dampStage: current.dampStage,
+        createdAt: new Date().toISOString(),
+      };
+      updateCachedSession((prev) => ({
+        ...prev,
+        turns: [...prev.turns, optimisticLearnerTurn],
+      }));
+
+      const collectedBlocks: TeachingBlock[] = [];
+
+      try {
+        await api.respondClassroomSse(current.id, payload, {
+          onStageUpdate: (u) => {
+            setStageReason(u.reason);
+            updateCachedSession((prev) => ({
+              ...prev,
+              dampStage: u.dampStage as ClassroomSessionDto["dampStage"],
+              activeStrategy: u.activeStrategy as ClassroomSessionDto["activeStrategy"],
+              turnCount: u.turnCount,
+              inBacktrack: u.inBacktrack,
+              backtrackTopic: u.backtrackTopic,
+            }));
+          },
+          onBlock: (blk) => {
+            collectedBlocks.push(blk);
+            setStreamingBlocks([...collectedBlocks]);
+          },
+          onMasteryPreview: (m) => {
+            updateCachedSession((prev) => ({
+              ...prev,
+              nodeMasteryScore: m.masteryScore,
+              nodeConfidence: m.confidence,
+              nodeStatus: m.status as ClassroomSessionDto["nodeStatus"],
+            }));
+          },
+          onSessionCompleted: (done) => {
+            setCompletedNextNodeId(done.nextRecommendedNodeId);
+            updateCachedSession((prev) => ({
+              ...prev,
+              status: "COMPLETED",
+              dampStage: "COMPLETED",
+              summaryMarkdown: done.summaryMarkdown,
+            }));
+            void queryClient.invalidateQueries({ queryKey: queryKeys.goals });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.activeSessions });
+            void queryClient.invalidateQueries({
+              queryKey: queryKeys.graph(current.goalId),
+            });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.habits });
+          },
+          onError: (e) => {
+            setError(e.message);
+          },
+          onDone: (d) => {
+            updateCachedSession((prev) => ({
+              ...prev,
+              turns: [
+                ...prev.turns,
+                {
+                  id: d.turnId,
+                  turnIndex: prev.turns.length + 1,
+                  role: "TUTOR",
+                  rawText: null,
+                  blocks: collectedBlocks,
+                  strategyUsed: prev.activeStrategy,
+                  dampStage: prev.dampStage,
+                  createdAt: new Date().toISOString(),
+                },
+              ],
+            }));
+            setStreamingBlocks([]);
+            void queryClient.invalidateQueries({ queryKey: queryKeys.activeSessions });
+          },
+        });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "发送回复失败");
+      } finally {
+        setSending(false);
+      }
+    },
+    [queryClient, sessionId, sending, updateCachedSession]
+  );
+
+  const onManualComplete = useCallback(async () => {
+    const current = queryClient.getQueryData<ClassroomSessionDto>(
+      queryKeys.classroom(sessionId)
+    );
+    if (!current || sending) return;
+    setSending(true);
+    try {
+      const res = await api.completeClassroom(current.id);
+      setCompletedNextNodeId(res.nextRecommendedNodeId);
+      updateCachedSession((prev) => ({
+        ...prev,
+        status: "COMPLETED",
+        dampStage: "COMPLETED",
+        summaryMarkdown: res.summaryMarkdown,
+        nodeMasteryScore: res.masteryScore,
+      }));
+      void queryClient.invalidateQueries({ queryKey: queryKeys.goals });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.activeSessions });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.graph(current.goalId),
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.habits });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "完成本课失败");
+    } finally {
+      setSending(false);
+    }
+  }, [queryClient, sessionId, sending, updateCachedSession]);
+
+  async function goNextNode() {
+    if (!derivedNextNodeId || goingNext) return;
+    setGoingNext(true);
+    setError(null);
+    try {
+      const nextSession = await api.createOrResumeClassroom({
+        nodeId: derivedNextNodeId,
+        mode: "LEARN",
+        forceNew: false,
+      });
+      queryClient.setQueryData(queryKeys.classroom(nextSession.id), nextSession);
+      await navigate({
+        to: "/classroom/$sessionId",
+        params: { sessionId: nextSession.id },
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "进入下一课失败，请重试");
+      setGoingNext(false);
+    }
+  }
+
+  async function restartCurrentLesson() {
+    if (!session || restarting) return;
+    setRestarting(true);
+    setError(null);
+    try {
+      const freshSession = await api.createOrResumeClassroom({
+        nodeId: session.nodeId,
+        mode: "LEARN",
+        forceNew: true,
+      });
+      queryClient.setQueryData(queryKeys.classroom(freshSession.id), freshSession);
+      await navigate({
+        to: "/classroom/$sessionId",
+        params: { sessionId: freshSession.id },
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "重新开始本课失败");
+      setRestarting(false);
+    }
+  }
+
+  if (!session) {
+    return (
+      <main className="flex min-h-[calc(100vh-3.5rem)] items-center justify-center text-sm text-[var(--text-secondary)]">
+        {error ||
+          (sessionQuery.error instanceof Error
+            ? sessionQuery.error.message
+            : "正在进入微课堂...")}
+      </main>
+    );
+  }
+
+  const isCompleted = session.status === "COMPLETED";
+
+  return (
+    <div className="flex min-h-[calc(100vh-3.5rem)] flex-col">
+      {/* Top Classroom Bar */}
+      <header className="sticky top-14 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/95 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <Link
+              to="/goals/$goalId"
+              params={{ goalId: session.goalId }}
+              className="shrink-0 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              ← 课程
+            </Link>
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-semibold sm:text-base">
+                {session.nodeTitle}
+              </h1>
+              <p className="truncate text-[11px] text-[var(--text-secondary)]">
+                {session.goalTitle} · 掌握度 {session.nodeMasteryScore}%
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--accent)]">
+              {STAGE_LABEL[session.dampStage] ?? session.dampStage}
+            </span>
+            {!isCompleted && (
+              <button
+                type="button"
+                onClick={onManualComplete}
+                disabled={sending}
+                className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-700/70 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
+              >
+                完成本课
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <div className="mx-auto flex w-full max-w-6xl flex-1 gap-6 px-4 py-6 sm:px-6">
+        <div className="flex-1 space-y-5">
+          {session.inBacktrack && session.backtrackTopic && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
+              🔄 堂内前置无缝补课中：我们先花 1–2 轮补齐「{session.backtrackTopic}
+              」，补完自动回到「{session.nodeTitle}」。
+            </div>
+          )}
+
+          {stageReason && (
+            <div className="rounded-lg bg-[var(--bg-elevated)] px-3 py-1.5 text-[11px] text-[var(--text-secondary)]">
+              💡 教学提示：{stageReason}
+            </div>
+          )}
+
+          {session.turns.map((turn, idx) => {
+            const isLatestTutorTurn =
+              idx === session.turns.length - 1 && turn.role === "TUTOR";
+            if (turn.role === "LEARNER") {
+              return (
+                <div key={turn.id} className="flex justify-end">
+                  <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--accent-solid)] px-4 py-3 text-sm text-white shadow-xs">
+                    {turn.rawText}
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <div key={turn.id} className="space-y-3">
+                {turn.blocks.map((block) => (
+                  <TeachingBlockRenderer
+                    key={block.id}
+                    block={block}
+                    disabled={sending || isCompleted || !isLatestTutorTurn}
+                    onQuickAnswer={submitResponse}
+                  />
+                ))}
+                {turn.strategyUsed && (
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    教学策略：
+                    {STRATEGY_LABEL[turn.strategyUsed] ?? turn.strategyUsed}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+
+          {streamingBlocks.length > 0 && (
+            <div className="space-y-3">
+              {streamingBlocks.map((block) => (
+                <TeachingBlockRenderer
+                  key={block.id}
+                  block={block}
+                  disabled
+                />
+              ))}
+            </div>
+          )}
+
+          {sending && streamingBlocks.length === 0 && (
+            <div className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-3 text-xs text-[var(--text-secondary)]">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--accent)]" />
+              AI 导师正在为你组织讲解与互动...
+            </div>
+          )}
+
+          {isCompleted && (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-6 dark:border-emerald-800/70 dark:bg-emerald-950/40">
+              <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                🎉 本节微课已完成
+              </p>
+              {session.summaryMarkdown && (
+                <div className="mt-2 space-y-2 text-sm leading-relaxed text-[var(--text-primary)]">
+                  <ReactMarkdown
+                    remarkPlugins={REMARK_PLUGINS}
+                    components={{
+                      p: ({ children }) => (
+                        <p className="leading-relaxed">{children}</p>
+                      ),
+                      strong: ({ children }) => (
+                        <strong className="font-semibold text-emerald-900 dark:text-emerald-200">
+                          {children}
+                        </strong>
+                      ),
+                      ul: ({ children }) => (
+                        <ul className="list-disc space-y-1 pl-5">{children}</ul>
+                      ),
+                      ol: ({ children }) => (
+                        <ol className="list-decimal space-y-1 pl-5">{children}</ol>
+                      ),
+                    }}
+                  >
+                    {session.summaryMarkdown}
+                  </ReactMarkdown>
+                </div>
+              )}
+              <div className="mt-4 flex flex-wrap gap-3">
+                {derivedNextNodeId && (
+                  <button
+                    type="button"
+                    onClick={goNextNode}
+                    disabled={goingNext || restarting}
+                    className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    {goingNext ? "正在准备下一课..." : "进入下一课 →"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={restartCurrentLesson}
+                  disabled={goingNext || restarting}
+                  className="rounded-xl border border-emerald-300 bg-[var(--bg-card)] px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-700/70 dark:text-emerald-200 dark:hover:bg-emerald-950/60"
+                >
+                  {restarting ? "正在重新备课..." : "重新学一遍"}
+                </button>
+                <Link
+                  to="/goals/$goalId"
+                  params={{ goalId: session.goalId }}
+                  className="rounded-xl border border-emerald-300 bg-[var(--bg-card)] px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:border-emerald-700/70 dark:text-emerald-200 dark:hover:bg-emerald-950/60"
+                >
+                  返回课程主页
+                </Link>
+                <Link
+                  to="/habits"
+                  className="rounded-xl border border-emerald-300 bg-[var(--bg-card)] px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:border-emerald-700/70 dark:text-emerald-200 dark:hover:bg-emerald-950/60"
+                >
+                  查看 AI 习性画像
+                </Link>
+              </div>
+            </div>
+          )}
+
+          {error && (
+            <div className="rounded-xl bg-red-50 px-4 py-2.5 text-sm text-red-600 dark:bg-red-950/50 dark:text-red-300">
+              {error}
+            </div>
+          )}
+
+          <div ref={bottomRef} />
+        </div>
+      </div>
+
+      {!isCompleted && (
+        <ClassroomComposer
+          sending={sending}
+          masteryScore={session.nodeMasteryScore}
+          onSubmit={submitResponse}
+          onManualComplete={onManualComplete}
+        />
+      )}
+    </div>
+  );
+}

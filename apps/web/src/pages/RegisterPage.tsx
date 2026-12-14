@@ -1,8 +1,6 @@
-"use client";
-
 import { useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import type { AgeBand } from "@studyos/protocol";
 import { api, saveAuthSession } from "@/lib/api";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
@@ -13,8 +11,9 @@ const AGE_BAND_OPTIONS: Array<{ value: AgeBand; label: string }> = [
   { value: "TEEN", label: "青少年（初高中）" },
 ];
 
-export default function RegisterPage() {
-  const router = useRouter();
+export function RegisterPage() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [inviteCode, setInviteCode] = useState("");
@@ -35,8 +34,9 @@ export default function RegisterPage() {
         defaultProfileName: defaultProfileName.trim() || "默认学习者",
         defaultAgeBand,
       });
+      queryClient.clear();
       saveAuthSession(res);
-      router.push("/");
+      await navigate({ to: "/" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "注册失败");
     } finally {
@@ -152,7 +152,7 @@ export default function RegisterPage() {
 
         <p className="mt-6 text-center text-sm text-[var(--text-secondary)]">
           已有账号？{" "}
-          <Link href="/login" className="font-medium text-[var(--accent)] hover:underline">
+          <Link to="/login" className="font-medium text-[var(--accent)] hover:underline">
             直接登录
           </Link>
         </p>

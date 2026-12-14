@@ -1,15 +1,12 @@
-"use client";
-
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 const EXCLUDED_PATHS = new Set(["/", "/login", "/register"]);
 
 const QUICK_NAV = [
-  { href: "/habits", label: "学习画像" },
-  { href: "/settings", label: "模型设置" },
-  { href: "/profiles", label: "学习档案" },
+  { to: "/habits" as const, label: "学习画像" },
+  { to: "/settings" as const, label: "模型设置" },
+  { to: "/profiles" as const, label: "学习档案" },
 ];
 
 function getSectionLabel(pathname: string): string | null {
@@ -23,7 +20,7 @@ function getSectionLabel(pathname: string): string | null {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   if (!pathname || EXCLUDED_PATHS.has(pathname)) {
     return <>{children}</>;
@@ -37,7 +34,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
             <Link
-              href="/"
+              to="/"
               title="返回首页"
               className="shrink-0 text-lg font-bold tracking-tight text-[var(--accent)] transition hover:opacity-80"
             >
@@ -65,11 +62,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               {QUICK_NAV.map((item) => {
                 const isActive =
-                  pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  pathname === item.to || pathname.startsWith(`${item.to}/`);
                 return (
                   <Link
-                    key={item.href}
-                    href={item.href}
+                    key={item.to}
+                    to={item.to}
                     className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
                       isActive
                         ? "bg-[var(--accent-soft)] text-[var(--accent)]"

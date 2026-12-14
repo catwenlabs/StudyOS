@@ -1,13 +1,12 @@
-"use client";
-
 import { useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { api, saveAuthSession } from "@/lib/api";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
-export default function LoginPage() {
-  const router = useRouter();
+export function LoginPage() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -19,8 +18,9 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const res = await api.login({ email, password });
+      queryClient.clear();
       saveAuthSession(res);
-      router.push(res.profiles.length > 1 ? "/profiles" : "/");
+      await navigate({ to: res.profiles.length > 1 ? "/profiles" : "/" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "登录失败");
     } finally {
@@ -90,7 +90,7 @@ export default function LoginPage() {
 
         <p className="mt-6 text-center text-sm text-[var(--text-secondary)]">
           还没有账号？{" "}
-          <Link href="/register" className="font-medium text-[var(--accent)] hover:underline">
+          <Link to="/register" className="font-medium text-[var(--accent)] hover:underline">
             立即注册
           </Link>
         </p>

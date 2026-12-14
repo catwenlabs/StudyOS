@@ -1,8 +1,7 @@
-"use client";
-
 import { useEffect, useState } from "react";
-import type { LlmSettingsDto } from "@studyos/protocol";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { llmSettingsQueryOptions, queryKeys } from "@/lib/queryClient";
 
 const PRESETS = [
   {
@@ -43,12 +42,15 @@ const PRESETS = [
   },
 ];
 
-export default function SettingsPage() {
-  const [settings, setSettings] = useState<LlmSettingsDto | null>(null);
+export function SettingsPage() {
+  const queryClient = useQueryClient();
+  const { data: settings, error: loadError } = useQuery(llmSettingsQueryOptions());
+
   const [llmBaseUrl, setLlmBaseUrl] = useState("");
   const [llmApiKey, setLlmApiKey] = useState("");
   const [strongModel, setStrongModel] = useState("");
   const [fastModel, setFastModel] = useState("");
+  const [initialized, setInitialized] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [feedback, setFeedback] = useState<{
@@ -57,21 +59,21 @@ export default function SettingsPage() {
   } | null>(null);
 
   useEffect(() => {
-    api
-      .getLlmSettings()
-      .then((res) => {
-        setSettings(res);
-        setLlmBaseUrl(res.llmBaseUrl);
-        setStrongModel(res.strongModel);
-        setFastModel(res.fastModel);
-      })
-      .catch((err) => {
-        setFeedback({
-          type: "error",
-          text: err instanceof Error ? err.message : "加载设置失败",
-        });
+    if (!settings || initialized) return;
+    setLlmBaseUrl(settings.llmBaseUrl);
+    setStrongModel(settings.strongModel);
+    setFastModel(settings.fastModel);
+    setInitialized(true);
+  }, [settings, initialized]);
+
+  useEffect(() => {
+    if (loadError) {
+      setFeedback({
+        type: "error",
+        text: loadError instanceof Error ? loadError.message : "加载设置失败",
       });
-  }, []);
+    }
+  }, [loadError]);
 
   async function onSave(e: React.FormEvent) {
     e.preventDefault();
@@ -84,7 +86,7 @@ export default function SettingsPage() {
         strongModel: strongModel.trim(),
         fastModel: fastModel.trim(),
       });
-      setSettings(updated);
+      queryClient.setQueryData(queryKeys.llmSettings, updated);
       setLlmApiKey("");
       setFeedback({
         type: "success",
@@ -105,7 +107,7 @@ export default function SettingsPage() {
     setFeedback(null);
     try {
       const updated = await api.updateLlmSettings({ clearApiKey: true });
-      setSettings(updated);
+      queryClient.setQueryData(queryKeys.llmSettings, updated);
       setLlmApiKey("");
       setFeedback({
         type: "success",
@@ -254,7 +256,7 @@ export default function SettingsPage() {
               className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-page)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
             />
             <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
-              负责课堂互动教学、追问与错因诊断
+              负责课程大纲设计、课堂互动教学与错因诊断
             </p>
           </div>
 
@@ -271,7 +273,7 @@ export default function SettingsPage() {
               className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-page)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
             />
             <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
-              负责课程大纲设计、拆细与课后习性总结
+              负责课前摸底、内容初审、章节拆细与习性总结
             </p>
           </div>
         </div>

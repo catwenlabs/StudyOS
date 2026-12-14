@@ -1,11 +1,50 @@
-"use client";
-
-import { useEffect, useId, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import katex from "katex";
+import "katex/dist/katex.min.css";
 import type { TeachingBlock } from "@studyos/protocol";
 import { useIsDarkMode } from "@/components/theme/ThemeProvider";
+
+const REMARK_PLUGINS = [remarkGfm];
+
+const MARKDOWN_COMPONENTS: Components = {
+  p: ({ children }) => <p className="leading-relaxed">{children}</p>,
+  strong: ({ children }) => (
+    <strong className="rounded bg-[var(--accent-soft)] px-1 py-0.5 font-bold text-[var(--accent)]">
+      {children}
+    </strong>
+  ),
+  ul: ({ children }) => (
+    <ul className="list-disc space-y-1 pl-5">{children}</ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="list-decimal space-y-1 pl-5">{children}</ol>
+  ),
+  code: ({ children }) => (
+    <code className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[0.85em] text-[var(--text-primary)]">
+      {children}
+    </code>
+  ),
+  blockquote: ({ children }) => (
+    <blockquote className="border-l-2 border-[var(--border-strong)] pl-3 text-[var(--text-secondary)]">
+      {children}
+    </blockquote>
+  ),
+  table: ({ children }) => (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-xs">{children}</table>
+    </div>
+  ),
+  th: ({ children }) => (
+    <th className="border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-left font-semibold">
+      {children}
+    </th>
+  ),
+  td: ({ children }) => (
+    <td className="border border-[var(--border-subtle)] px-2.5 py-1.5">{children}</td>
+  ),
+};
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -105,7 +144,7 @@ interface BlockRendererProps {
   }) => void;
 }
 
-function MdText({
+const MdText = memo(function MdText({
   content,
   className = "",
 }: {
@@ -115,52 +154,16 @@ function MdText({
   return (
     <div className={`space-y-2 leading-relaxed ${className}`}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        components={{
-          p: ({ children }) => <p className="leading-relaxed">{children}</p>,
-          strong: ({ children }) => (
-            <strong className="rounded bg-[var(--accent-soft)] px-1 py-0.5 font-bold text-[var(--accent)]">
-              {children}
-            </strong>
-          ),
-          ul: ({ children }) => (
-            <ul className="list-disc space-y-1 pl-5">{children}</ul>
-          ),
-          ol: ({ children }) => (
-            <ol className="list-decimal space-y-1 pl-5">{children}</ol>
-          ),
-          code: ({ children }) => (
-            <code className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[0.85em] text-[var(--text-primary)]">
-              {children}
-            </code>
-          ),
-          blockquote: ({ children }) => (
-            <blockquote className="border-l-2 border-[var(--border-strong)] pl-3 text-[var(--text-secondary)]">
-              {children}
-            </blockquote>
-          ),
-          table: ({ children }) => (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-xs">{children}</table>
-            </div>
-          ),
-          th: ({ children }) => (
-            <th className="border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-left font-semibold">
-              {children}
-            </th>
-          ),
-          td: ({ children }) => (
-            <td className="border border-[var(--border-subtle)] px-2.5 py-1.5">{children}</td>
-          ),
-        }}
+        remarkPlugins={REMARK_PLUGINS}
+        components={MARKDOWN_COMPONENTS}
       >
         {content}
       </ReactMarkdown>
     </div>
   );
-}
+});
 
-function FormulaView({
+const FormulaView = memo(function FormulaView({
   title,
   latex,
   explanation,
@@ -169,15 +172,16 @@ function FormulaView({
   latex: string;
   explanation: string;
 }) {
-  let html = "";
-  try {
-    html = katex.renderToString(latex, {
-      throwOnError: false,
-      displayMode: true,
-    });
-  } catch {
-    html = `<code>${latex}</code>`;
-  }
+  const html = useMemo(() => {
+    try {
+      return katex.renderToString(latex, {
+        throwOnError: false,
+        displayMode: true,
+      });
+    } catch {
+      return `<code>${latex}</code>`;
+    }
+  }, [latex]);
 
   return (
     <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 dark:border-indigo-800/70 dark:bg-indigo-950/35">
@@ -193,7 +197,7 @@ function FormulaView({
       <MdText content={explanation} className="mt-2 text-sm text-[var(--text-secondary)]" />
     </div>
   );
-}
+});
 
 function ChartView({
   title,
@@ -351,7 +355,7 @@ function DiagramView({
   );
 }
 
-export function TeachingBlockRenderer({
+export const TeachingBlockRenderer = memo(function TeachingBlockRenderer({
   block,
   isChildTheme = false,
   disabled = false,
@@ -624,4 +628,4 @@ export function TeachingBlockRenderer({
         </div>
       );
   }
-}
+});

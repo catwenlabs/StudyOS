@@ -25,7 +25,9 @@ import type {
   UpdateProfileRequest,
 } from "@studyos/protocol";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
+const API_BASE =
+  (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
+  "/api/v1";
 
 const ACCESS_TOKEN_KEY = "studyos_access_token";
 const REFRESH_TOKEN_KEY = "studyos_refresh_token";
