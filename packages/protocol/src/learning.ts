@@ -62,6 +62,7 @@ export const LearningGoalSummaryDtoSchema = z.object({
   inProgressNodes: z.number(),
   needsReviewNodes: z.number(),
   createdAt: z.string(),
+  lastStudiedAt: z.string().nullable(),
 });
 export type LearningGoalSummaryDto = z.infer<typeof LearningGoalSummaryDtoSchema>;
 

@@ -29,6 +29,16 @@ const STAGE_TEXT: Record<string, string> = {
   COMPLETED: "已完成",
 };
 
+const GOAL_SORT_STORAGE_KEY = "studyos_goal_sort";
+type GoalSort = "recent" | "created" | "progress" | "title";
+
+function getSavedGoalSort(): GoalSort {
+  const saved = window.localStorage.getItem(GOAL_SORT_STORAGE_KEY);
+  return saved === "created" || saved === "progress" || saved === "title"
+    ? saved
+    : "recent";
+}
+
 export function HomePage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -69,6 +79,24 @@ export function HomePage() {
   });
 
   const goals = goalsQuery.data ?? [];
+  const [goalSort, setGoalSort] = useState<GoalSort>(getSavedGoalSort);
+  const sortedGoals = [...goals].sort((a, b) => {
+    if (goalSort === "recent") {
+      return (
+        (b.lastStudiedAt ? Date.parse(b.lastStudiedAt) : 0) -
+        (a.lastStudiedAt ? Date.parse(a.lastStudiedAt) : 0)
+      );
+    }
+    if (goalSort === "created") {
+      return Date.parse(b.createdAt) - Date.parse(a.createdAt);
+    }
+    if (goalSort === "progress") {
+      const progressA = a.totalNodes ? a.masteredNodes / a.totalNodes : 0;
+      const progressB = b.totalNodes ? b.masteredNodes / b.totalNodes : 0;
+      return progressB - progressA;
+    }
+    return a.title.localeCompare(b.title, "zh-CN");
+  });
   const activeSessions = sessionsQuery.data ?? [];
   const todayReviews = reviewsQuery.data ?? [];
 
@@ -519,9 +547,28 @@ export function HomePage() {
         <section>
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg font-semibold">我的课程</h2>
-            <span className="text-xs text-[var(--text-secondary)]">
-              共 {goals.length} 个主题
-            </span>
+            <div className="flex items-center gap-3">
+              <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                排序
+                <select
+                  value={goalSort}
+                  onChange={(event) => {
+                    const nextSort = event.target.value as GoalSort;
+                    setGoalSort(nextSort);
+                    window.localStorage.setItem(GOAL_SORT_STORAGE_KEY, nextSort);
+                  }}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1.5 text-[var(--text-primary)]"
+                >
+                  <option value="recent">最近学习</option>
+                  <option value="created">创建时间</option>
+                  <option value="progress">学习进度</option>
+                  <option value="title">课程名称</option>
+                </select>
+              </label>
+              <span className="text-xs text-[var(--text-secondary)]">
+                共 {goals.length} 个主题
+              </span>
+            </div>
           </div>
 
           {goals.length === 0 ? (
@@ -530,7 +577,7 @@ export function HomePage() {
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {goals.map((g) => {
+              {sortedGoals.map((g) => {
                 const pct =
                   g.totalNodes > 0
                     ? Math.round((g.masteredNodes / g.totalNodes) * 100)

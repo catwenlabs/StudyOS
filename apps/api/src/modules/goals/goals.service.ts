@@ -47,11 +47,32 @@ export class GoalsService {
   async listGoals(profileId: string): Promise<LearningGoalSummaryDto[]> {
     const goals = await this.prisma.learningGoal.findMany({
       where: { profileId },
-      include: { nodes: { select: { status: true } } },
+      include: { nodes: { select: { status: true, lastStudiedAt: true } } },
       orderBy: { createdAt: "desc" },
     });
 
-    return goals.map((g) => this.toGoalSummary(g));
+    return goals
+      .sort((a, b) => {
+        const aLastStudiedAt = a.nodes.reduce<Date | null>(
+          (latest, node) =>
+            node.lastStudiedAt && (!latest || node.lastStudiedAt > latest)
+              ? node.lastStudiedAt
+              : latest,
+          null
+        );
+        const bLastStudiedAt = b.nodes.reduce<Date | null>(
+          (latest, node) =>
+            node.lastStudiedAt && (!latest || node.lastStudiedAt > latest)
+              ? node.lastStudiedAt
+              : latest,
+          null
+        );
+
+        if (!aLastStudiedAt) return bLastStudiedAt ? 1 : 0;
+        if (!bLastStudiedAt) return -1;
+        return bLastStudiedAt.getTime() - aLastStudiedAt.getTime();
+      })
+      .map((g) => this.toGoalSummary(g));
   }
 
   async diagnoseCourse(
@@ -278,6 +299,7 @@ export class GoalsService {
         inProgressNodes: 0,
         needsReviewNodes: 0,
         createdAt: createdGoal.goal.createdAt.toISOString(),
+        lastStudiedAt: null,
       },
       nodes: createdGoal.nodes,
       edges: createdGoal.edges,
@@ -776,7 +798,7 @@ export class GoalsService {
     targetLevel: string;
     status: "ACTIVE" | "COMPLETED" | "ARCHIVED";
     createdAt: Date;
-    nodes: Array<{ status: string }>;
+    nodes: Array<{ status: string; lastStudiedAt: Date | null }>;
   }): LearningGoalSummaryDto {
     return {
       id: goal.id,
@@ -794,6 +816,13 @@ export class GoalsService {
       needsReviewNodes: goal.nodes.filter((n) => n.status === "NEEDS_REVIEW")
         .length,
       createdAt: goal.createdAt.toISOString(),
+      lastStudiedAt: goal.nodes.reduce<Date | null>(
+        (latest, node) =>
+          node.lastStudiedAt && (!latest || node.lastStudiedAt > latest)
+            ? node.lastStudiedAt
+            : latest,
+        null
+      )?.toISOString() ?? null,
     };
   }
 
