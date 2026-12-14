@@ -26,9 +26,6 @@ services:
       - .env
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-studyos}:${POSTGRES_PASSWORD:-studyos_prod_password}@postgres:5432/${POSTGRES_DB:-studyos}?schema=public
-      AI_REVIEW_LOG_PATH: /app/logs/ai-review.jsonl
-    volumes:
-      - studyos_api_logs:/app/logs
     ports:
       - "${API_PORT:-4000}:4000"
 
@@ -48,4 +45,3 @@ services:
 
 volumes:
   studyos_pgdata_prod:
-  studyos_api_logs:
