@@ -14,7 +14,6 @@ import type {
 import { api, getActiveProfileId } from "@/lib/api";
 import { TeachingBlockRenderer } from "@/components/blocks/TeachingBlockRenderer";
 import { YouthLearningGraph } from "@/components/graph/YouthLearningGraph";
-import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 const STAGE_LABEL: Record<string, string> = {
   DIAGNOSE: "摸底了解",
@@ -269,7 +268,7 @@ export default function ClassroomPage({
 
   if (!session) {
     return (
-      <main className="flex min-h-screen items-center justify-center text-sm text-[var(--text-secondary)]">
+      <main className="flex min-h-[calc(100vh-3.5rem)] items-center justify-center text-sm text-[var(--text-secondary)]">
         {error || "正在进入微课堂..."}
       </main>
     );
@@ -278,9 +277,9 @@ export default function ClassroomPage({
   const isCompleted = session.status === "COMPLETED";
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-[calc(100vh-3.5rem)] flex-col">
       {/* Top Classroom Bar */}
-      <header className="sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/95 backdrop-blur">
+      <header className="sticky top-14 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Link
@@ -320,7 +319,6 @@ export default function ClassroomPage({
                 完成本课
               </button>
             )}
-            <ThemeToggle variant="cycle" />
           </div>
         </div>
       </header>
@@ -483,7 +481,7 @@ export default function ClassroomPage({
         {showGraphDrawer && graph && (
           <>
             <aside className="hidden w-96 shrink-0 lg:block">
-              <div className="sticky top-20 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-xs">
+              <div className="sticky top-32 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-xs">
                 <p className="mb-2 text-xs font-semibold text-[var(--text-primary)]">
                   当前课程总览图谱
                 </p>

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import type {
   FeedbackStyle,
   LearnerHabitProfileDto,
@@ -9,7 +8,6 @@ import type {
   TeachingStrategy,
 } from "@studyos/protocol";
 import { api } from "@/lib/api";
-import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 const STRATEGY_NAMES: Record<TeachingStrategy, string> = {
   direct_explain: "分步直讲",
@@ -94,7 +92,7 @@ export default function HabitsPage() {
 
   if (!habit) {
     return (
-      <main className="flex min-h-screen items-center justify-center text-sm text-[var(--text-secondary)]">
+      <main className="flex min-h-[calc(100vh-3.5rem)] items-center justify-center text-sm text-[var(--text-secondary)]">
         正在加载学习习性画像...
       </main>
     );
@@ -102,19 +100,13 @@ export default function HabitsPage() {
 
   return (
     <main className="mx-auto max-w-4xl px-6 py-8">
-      <div className="mb-6 flex items-start justify-between gap-4">
-        <div>
-          <Link href="/" className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-            ← 返回工作台
-          </Link>
-          <h1 className="mt-1 text-2xl font-semibold text-[var(--text-primary)]">
-            AI 眼中的学习画像
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            每次微课堂结算后自动增量沉淀，你也可以手动微调并锁定偏好。
-          </p>
-        </div>
-        <ThemeToggle className="shrink-0" />
+      <div className="mb-6">
+        <h1 className="text-2xl font-semibold text-[var(--text-primary)]">
+          AI 眼中的学习画像
+        </h1>
+        <p className="mt-1 text-sm text-[var(--text-secondary)]">
+          每次微课堂结算后自动增量沉淀，你也可以手动微调并锁定偏好。
+        </p>
       </div>
 
       <div className="space-y-6">

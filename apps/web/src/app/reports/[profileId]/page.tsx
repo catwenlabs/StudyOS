@@ -3,7 +3,6 @@
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { api, type ProfileReportResponse } from "@/lib/api";
-import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 export default function ProfileReportPage({
   params,
@@ -33,7 +32,7 @@ export default function ProfileReportPage({
 
   if (!report) {
     return (
-      <main className="flex min-h-screen items-center justify-center text-sm text-[var(--text-secondary)]">
+      <main className="flex min-h-[calc(100vh-3.5rem)] items-center justify-center text-sm text-[var(--text-secondary)]">
         正在加载学习报告...
       </main>
     );
@@ -47,21 +46,12 @@ export default function ProfileReportPage({
             href="/profiles"
             className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
-            ← 返回家庭档案
+            ← 返回学习档案
           </Link>
           <h1 className="mt-1 flex items-center gap-2 text-2xl font-semibold text-[var(--text-primary)]">
             <span>{report.profile.avatar}</span>
             <span>{report.profile.name} 的学习成长报告</span>
           </h1>
-        </div>
-        <div className="flex items-center gap-2">
-          <ThemeToggle />
-          <Link
-            href="/"
-            className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-          >
-            返回工作台
-          </Link>
         </div>
       </div>
 

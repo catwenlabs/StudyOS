@@ -1,10 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import type { LlmSettingsDto } from "@studyos/protocol";
 import { api } from "@/lib/api";
-import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 const PRESETS = [
   {
@@ -151,13 +149,7 @@ export default function SettingsPage() {
   return (
     <main className="mx-auto max-w-3xl px-6 py-8">
       <div className="mb-6">
-        <div className="flex items-center justify-between gap-3">
-          <Link href="/" className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-            ← 返回首页
-          </Link>
-          <ThemeToggle />
-        </div>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-semibold text-[var(--text-primary)]">模型设置</h1>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">

@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { AgeBand, LearnerProfileDto } from "@studyos/protocol";
 import { api, getAccessToken, setActiveProfileId } from "@/lib/api";
-import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 const AVATARS = ["🎓", "🧑‍💻", "🧠", "🧭", "🚀", "🌟", "📚", "💼"];
 
@@ -115,24 +114,14 @@ export default function ProfilesPage() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center text-sm text-[var(--text-secondary)]">
+      <main className="flex min-h-[calc(100vh-3.5rem)] items-center justify-center text-sm text-[var(--text-secondary)]">
         正在加载学习者档案...
       </main>
     );
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-4xl flex-col justify-center px-6 py-12">
-      <div className="mb-6 flex items-center justify-between gap-3">
-        <Link
-          href="/"
-          className="text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-        >
-          ← 返回首页
-        </Link>
-        <ThemeToggle />
-      </div>
-
+    <main className="mx-auto flex min-h-[calc(100vh-3.5rem)] max-w-4xl flex-col justify-center px-6 py-10">
       <div className="text-center">
         <p className="text-sm font-medium text-[var(--accent)]">StudyOS 学习空间</p>
         <h1 className="mt-2 text-3xl font-semibold text-[var(--text-primary)]">
