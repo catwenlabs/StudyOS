@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import katex from "katex";
-import * as echarts from "echarts";
 import type { TeachingBlock } from "@studyos/protocol";
 import { useIsDarkMode } from "@/components/theme/ThemeProvider";
 
@@ -209,21 +208,34 @@ function ChartView({
   const isDark = useIsDarkMode();
 
   useEffect(() => {
-    if (!containerRef.current) return;
-    const instance = echarts.init(
-      containerRef.current,
-      isDark ? "dark" : undefined
-    );
-    try {
-      instance.setOption(buildThemedChartOption(option, isDark));
-    } catch {
-      // ignore malformed chart option safely
+    let cancelled = false;
+    let instance: {
+      setOption: (opt: Record<string, unknown>) => void;
+      resize: () => void;
+      dispose: () => void;
+    } | null = null;
+    const onResize = () => instance?.resize();
+
+    async function renderChart() {
+      const echarts = await import("echarts");
+      if (cancelled || !containerRef.current) return;
+      instance = echarts.init(
+        containerRef.current,
+        isDark ? "dark" : undefined
+      );
+      try {
+        instance.setOption(buildThemedChartOption(option, isDark));
+      } catch {
+        // ignore malformed chart option safely
+      }
+      window.addEventListener("resize", onResize);
     }
-    const onResize = () => instance.resize();
-    window.addEventListener("resize", onResize);
+
+    void renderChart();
     return () => {
+      cancelled = true;
       window.removeEventListener("resize", onResize);
-      instance.dispose();
+      instance?.dispose();
     };
   }, [option, isDark]);
 

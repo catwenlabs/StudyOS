@@ -1,6 +1,7 @@
 "use client";
 
 import { use, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
@@ -10,7 +11,21 @@ import type {
   LearningGraphDto,
 } from "@studyos/protocol";
 import { api, getActiveProfileId } from "@/lib/api";
-import { YouthLearningGraph } from "@/components/graph/YouthLearningGraph";
+
+const YouthLearningGraph = dynamic(
+  () =>
+    import("@/components/graph/YouthLearningGraph").then(
+      (mod) => mod.YouthLearningGraph
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-[520px] items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-sm text-[var(--text-secondary)]">
+        正在加载知识图谱...
+      </div>
+    ),
+  }
+);
 
 const STATUS_META: Record<
   KnowledgeNodeDto["status"],

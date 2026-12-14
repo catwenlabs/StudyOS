@@ -1,6 +1,7 @@
 "use client";
 
 import { use, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import ReactMarkdown from "react-markdown";
@@ -13,7 +14,21 @@ import type {
 } from "@studyos/protocol";
 import { api, getActiveProfileId } from "@/lib/api";
 import { TeachingBlockRenderer } from "@/components/blocks/TeachingBlockRenderer";
-import { YouthLearningGraph } from "@/components/graph/YouthLearningGraph";
+
+const YouthLearningGraph = dynamic(
+  () =>
+    import("@/components/graph/YouthLearningGraph").then(
+      (mod) => mod.YouthLearningGraph
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-64 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] text-xs text-[var(--text-secondary)]">
+        正在加载知识图谱...
+      </div>
+    ),
+  }
+);
 
 const STAGE_LABEL: Record<string, string> = {
   DIAGNOSE: "摸底了解",

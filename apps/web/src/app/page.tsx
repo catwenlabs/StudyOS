@@ -517,20 +517,24 @@ export default function HomePage() {
                     ? Math.round((g.masteredNodes / g.totalNodes) * 100)
                     : 0;
                 return (
-                  <Link
+                  <div
                     key={g.id}
-                    href={`/goals/${g.id}`}
-                    className="group flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--accent)]"
+                    className="group relative flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--accent)]"
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2">
                         <h3 className="text-base font-semibold group-hover:text-[var(--accent)]">
-                          {g.title}
+                          <Link
+                            href={`/goals/${g.id}`}
+                            className="after:absolute after:inset-0 focus:outline-none"
+                          >
+                            {g.title}
+                          </Link>
                         </h3>
                         <button
                           type="button"
                           onClick={(e) => onDeleteGoal(e, g)}
-                          className="shrink-0 rounded-md px-2 py-0.5 text-xs text-[var(--text-muted)] hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/50 dark:hover:text-red-400"
+                          className="relative z-10 shrink-0 rounded-md px-2 py-0.5 text-xs text-[var(--text-muted)] hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/50 dark:hover:text-red-400"
                         >
                           删除
                         </button>
@@ -555,7 +559,7 @@ export default function HomePage() {
                         />
                       </div>
                     </div>
-                  </Link>
+                  </div>
                 );
               })}
             </div>
