@@ -110,4 +110,39 @@ describe("AiOutputReviewerService", () => {
     assert.equal(l2Called, false);
     assert.deepEqual(result.data.discoveredInterests, ["篮球", "咖啡"]);
   });
+
+  it("merges partial L2 blocks in-place by id without dropping untouched content blocks", async () => {
+    const reviewer = new AiOutputReviewerService(makeConfig());
+    const draft = {
+      blocks: [
+        { id: "intro_1", type: "explanation", title: "引言", markdown: "这是一段完整的开场讲解。" },
+        { id: "story_1", type: "story_card", character: "案例观察", narration: "一个真实案例。" },
+        { id: "q_1", type: "socratic_prompt", question: "你觉得对吗？为什么？" },
+      ],
+    };
+
+    const result = await reviewer.review(
+      draft,
+      { scene: "classroom_opening", contextSummary: "博弈论" },
+      async () => ({
+        passed: false,
+        issues: ["打包了两个问题"],
+        // L2 only returned the single patched block instead of all 3 blocks
+        patched: {
+          blocks: [
+            { id: "q_1", type: "socratic_prompt", question: "凭直觉答：只算经济账就能预测对方行动吗？" },
+          ],
+        },
+      })
+    );
+
+    assert.equal(result.patched, true);
+    assert.equal(result.data.blocks.length, 3);
+    assert.equal((result.data.blocks[0] as { id: string }).id, "intro_1");
+    assert.equal((result.data.blocks[1] as { id: string }).id, "story_1");
+    assert.match(
+      (result.data.blocks[2] as { question: string }).question,
+      /只算经济账就能预测对方行动吗/
+    );
+  });
 });

@@ -465,9 +465,57 @@ export class AiOutputReviewerService {
     // Safety rail: on classroom turns, ONLY allow patching blocks (never mutate evaluation / summaryMarkdown)
     if (ctx.scene === "classroom_turn" || ctx.scene === "classroom_opening") {
       if (Array.isArray(patched.blocks) && patched.blocks.length > 0) {
+        const origBlocks = Array.isArray(origObj.blocks)
+          ? (origObj.blocks as Record<string, unknown>[])
+          : [];
+        const patchedBlocks = patched.blocks.filter(
+          (b): b is Record<string, unknown> => Boolean(b && typeof b === "object")
+        );
+
+        // If L2 returned only a subset of blocks (partial patch by id/type), merge in-place
+        // so untouched explanation / story_card / analogy blocks are never accidentally dropped!
+        if (origBlocks.length > patchedBlocks.length && patchedBlocks.length > 0) {
+          const byId = new Map<string, Record<string, unknown>>();
+          for (const pb of patchedBlocks) {
+            if (typeof pb.id === "string" && pb.id.trim()) {
+              byId.set(pb.id.trim(), pb);
+            }
+          }
+
+          let matchedCount = 0;
+          const mergedBlocks = origBlocks.map((ob) => {
+            const oid = typeof ob.id === "string" ? ob.id.trim() : "";
+            if (oid && byId.has(oid)) {
+              matchedCount += 1;
+              return byId.get(oid)!;
+            }
+            return ob;
+          });
+
+          if (matchedCount === patchedBlocks.length) {
+            return { ...origObj, blocks: mergedBlocks } as T;
+          }
+
+          // Fallback partial match by unique block type (e.g. L2 omitted id on socratic_prompt)
+          const origInteractiveCount = origBlocks.filter((b) =>
+            INTERACTIVE_BLOCK_TYPES.has(String(b.type ?? ""))
+          ).length;
+          const patchedOnlyInteractive = patchedBlocks.every((b) =>
+            INTERACTIVE_BLOCK_TYPES.has(String(b.type ?? ""))
+          );
+          if (patchedOnlyInteractive && patchedBlocks.length === 1 && origInteractiveCount === 1) {
+            const replaced = origBlocks.map((ob) =>
+              INTERACTIVE_BLOCK_TYPES.has(String(ob.type ?? ""))
+                ? patchedBlocks[0]
+                : ob
+            );
+            return { ...origObj, blocks: replaced } as T;
+          }
+        }
+
         return {
           ...origObj,
-          blocks: patched.blocks,
+          blocks: patchedBlocks,
         } as T;
       }
       return original;
@@ -526,13 +574,13 @@ export class AiOutputReviewerService {
         "1. 提问清晰度：开场提问必须具体、自然、无歧义、读一遍就能懂，禁止空泛提问（如“你理解了吗”“你怎么看”）和一轮塞多个问题。",
         "2. 例子与类比恰当性：如果举了生活例子/故事/类比，必须贴合现实常识且与当前知识点核心机制严丝合缝，严禁牵强、逻辑断裂或误导性比喻。",
         "3. 卡片结构合法：保持原有 TeachingBlock JSON 字段格式不变，每轮最多 1 个互动块。",
-        "4. 只修正 blocks 字段；如果没有明显问题，直接返回 {\"passed\": true}。",
+        "4. 只修正 blocks 字段，且 patched.blocks 必须保留原本没有问题的 explanation / story_card / analogy 等内容块（返回完整的 blocks 数组，严禁把未改动的块漏掉）；如果没有明显问题，直接返回 {\"passed\": true}。",
       ],
       classroom_turn: [
         "1. 提问清晰度（最高优先级）：检查 socratic_prompt / feynman_check / quiz / tap_choice——只问 1 个核心问题；前提清晰自洽，对比或二选一情境必须分清“情况一/情况二”，严禁自相矛盾或主语模糊；禁止“你懂了吗/你怎么看”类空泛追问。",
         "2. 例子恰当性（最高优先级）：检查 explanation / analogy / story_card 中的案例与比喻——必须贴合现实逻辑、与知识点本质准确对应，删除或重写生搬硬套、容易引起误解的牵强例子。",
         "3. 题目与图表严谨性：quiz/tap_choice 选项必须互斥、无歧义；chart 仅展示合理有意义的数据，diagram 节点简洁且含中文/括号须加双引号。",
-        "4. 严格约束：你【只能】在 patched 中返回 {\"blocks\": [...]}，绝对不要修改 evaluation 或 summaryMarkdown。",
+        "4. 严格约束：你【只能】在 patched 中返回 {\"blocks\": [...]}，必须保留原本没有问题的 explanation / story_card / analogy 等内容块（返回完整的 blocks 数组，严禁删掉正常内容块），且绝对不要修改 evaluation 或 summaryMarkdown。",
         "5. 克制微调：若原稿已经清晰恰当，直接返回 {\"passed\": true}，不要为了改而改。",
       ],
       course_diagnose: [
