@@ -99,6 +99,10 @@ export class GoalsService {
         ]
           .filter(Boolean)
           .join("\n"),
+        review: {
+          scene: "course_diagnose",
+          contextSummary: `课前摸底主题：${input.title}${input.objective ? `；目标：${input.objective}` : ""}；已进行 ${learnerTurns} 轮`,
+        },
       });
 
       const ready = mustFinishNow ? true : Boolean(data.readyToDesign);
@@ -549,6 +553,10 @@ export class GoalsService {
         ]
           .filter(Boolean)
           .join("\n"),
+        review: {
+          scene: "course_syllabus",
+          contextSummary: `课程大纲设计主题：${input.title}${input.objective ? `；目标：${input.objective}` : ""}`,
+        },
       });
 
       if (Array.isArray(data.lessons) && data.lessons.length >= 4) {
@@ -590,6 +598,11 @@ export class GoalsService {
         systemPrompt:
           '你是 StudyOS 章节细节深挖引擎。主干节点负责建立全局框架，现在学习者选择对指定框架模块进行细化深挖。请将其拆分为 3 个由浅入深、聚焦具体原理/关键机制/实战细节的子章节。返回 JSON：{ "nodes": [{ "title": "...", "summary": "..." }] }',
         userPrompt: `所属领域框架：${input.goalTitle}\n待细化的框架模块：${input.parentTitle}\n模块简介：${input.parentSummary}`,
+        review: {
+          scene: "node_expand",
+          contextSummary: `所属课程：${input.goalTitle}；待细化章节：${input.parentTitle}（${input.parentSummary}）`,
+          parentTitle: input.parentTitle,
+        },
       });
       if (Array.isArray(data.nodes) && data.nodes.length > 0) {
         return data.nodes.slice(0, 4);

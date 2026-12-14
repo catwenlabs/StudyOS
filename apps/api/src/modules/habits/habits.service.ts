@@ -143,6 +143,10 @@ export class HabitsService {
           "JSON 字段：effectiveStrategies (string[]，仅限 direct_explain/analogy_story/socratic_probe/feynman_teachback/contrast_boundary/counterexample_shock/visual_chart), discoveredInterests (string[], 如 乐高/篮球/游戏/历史), pacePreference (CONCISE|BALANCED|DETAILED), feedbackStyle (ENCOURAGING|DIRECT|PLAYFUL), pitfalls (string[]), summaryForUser (不超过 90 字的温和中文总结)。",
         ].join("\n"),
         userPrompt: `学习者年龄段：${session.profile.ageBand}\n本节知识点：${session.node.title}\n已有画像：${JSON.stringify(currentState)}\n本节对话：\n${transcript}`,
+        review: {
+          scene: "habit_distill",
+          contextSummary: `课后习性提炼：${session.node.title}`,
+        },
       });
 
       patch = {

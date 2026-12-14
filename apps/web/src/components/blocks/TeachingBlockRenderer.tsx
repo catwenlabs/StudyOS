@@ -567,15 +567,15 @@ export function TeachingBlockRenderer({
 
     case "story_card":
       return (
-        <div className="rounded-2xl border-2 border-orange-200 bg-gradient-to-br from-amber-50 to-orange-50 p-6 shadow-xs dark:border-orange-800/70 dark:from-amber-950/40 dark:to-orange-950/40">
+        <div className="rounded-xl border border-orange-200 bg-orange-50/50 p-5 shadow-xs dark:border-orange-800/70 dark:bg-orange-950/30">
           <div className="flex items-center gap-3">
-            <span className="text-3xl">{block.emoji || "🦊"}</span>
+            <span className="text-2xl">{block.emoji || "📖"}</span>
             <div>
-              <p className="text-xs font-semibold text-orange-600 dark:text-orange-400">
+              <p className="text-xs font-semibold text-orange-700 dark:text-orange-300">
                 {block.character}
               </p>
               {block.title && (
-                <h3 className="text-lg font-bold text-[var(--text-primary)]">
+                <h3 className="text-base font-semibold text-[var(--text-primary)]">
                   {block.title}
                 </h3>
               )}
@@ -583,7 +583,7 @@ export function TeachingBlockRenderer({
           </div>
           <MdText
             content={block.narration}
-            className="mt-3 text-base text-[var(--text-primary)]"
+            className="mt-3 text-sm text-[var(--text-primary)]"
           />
         </div>
       );

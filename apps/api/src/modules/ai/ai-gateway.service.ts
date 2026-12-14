@@ -6,6 +6,10 @@ import type {
   UpdateLlmSettingsRequest,
 } from "@studyos/protocol";
 import { PrismaService } from "../../prisma/prisma.service";
+import {
+  AiOutputReviewerService,
+  type ReviewContext,
+} from "./ai-output-reviewer.service";
 
 export type ModelTier = "strong" | "fast";
 
@@ -40,7 +44,8 @@ function extractJsonText(raw: string): string {
 export class AiGatewayService {
   constructor(
     private readonly config: ConfigService,
-    private readonly prisma: PrismaService
+    private readonly prisma: PrismaService,
+    private readonly reviewer: AiOutputReviewerService
   ) {}
 
   private async resolveEffectiveConfig(accountId: string) {
@@ -203,13 +208,18 @@ export class AiGatewayService {
     userPrompt: string;
     temperature?: number;
     fastInteractive?: boolean;
+    skipQuota?: boolean;
+    timeoutMs?: number;
+    review?: ReviewContext;
   }): Promise<{ data: T; raw: string }> {
     const eff = await this.resolveEffectiveConfig(input.accountId);
     if (!eff.apiKey) {
       throw new Error("DEMO_MODE_NO_API_KEY");
     }
 
-    await this.assertAndReserveQuota(input.accountId);
+    if (!input.skipQuota) {
+      await this.assertAndReserveQuota(input.accountId);
+    }
 
     const model = input.tier === "strong" ? eff.strongModel : eff.fastModel;
     const client = new OpenAI({
@@ -234,19 +244,27 @@ export class AiGatewayService {
       ...(disableThinking ? { thinking: { type: "disabled" } } : {}),
     };
 
+    const requestOptions = input.timeoutMs
+      ? { timeout: input.timeoutMs }
+      : undefined;
+
     let completion: OpenAI.Chat.Completions.ChatCompletion;
     try {
       completion = await client.chat.completions.create(
-        basePayload as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming
+        basePayload as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming,
+        requestOptions
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
       if (/response_format|json_object|thinking|unsupported/i.test(msg)) {
-        completion = await client.chat.completions.create({
-          model,
-          temperature: input.temperature ?? 0.4,
-          messages,
-        });
+        completion = await client.chat.completions.create(
+          {
+            model,
+            temperature: input.temperature ?? 0.4,
+            messages,
+          },
+          requestOptions
+        );
       } else {
         throw err;
       }
@@ -262,7 +280,34 @@ export class AiGatewayService {
       );
     }
 
-    return { data: JSON.parse(extractJsonText(raw)) as T, raw };
+    let parsed = JSON.parse(extractJsonText(raw)) as T;
+
+    if (input.review) {
+      const reviewed = await this.reviewer.review(
+        parsed,
+        input.review,
+        async ({ systemPrompt, userPrompt, timeoutMs }) => {
+          const { data } = await this.chatJson<{
+            passed?: boolean;
+            issues?: string[];
+            patched?: Record<string, unknown> | null;
+          }>({
+            accountId: input.accountId,
+            tier: "fast",
+            temperature: 0.15,
+            fastInteractive: true,
+            skipQuota: true,
+            timeoutMs,
+            systemPrompt,
+            userPrompt,
+          });
+          return data;
+        }
+      );
+      parsed = reviewed.data;
+    }
+
+    return { data: parsed, raw };
   }
 
   private async assertAndReserveQuota(accountId: string): Promise<void> {

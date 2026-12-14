@@ -1,5 +1,6 @@
 import type { DampStage, FeedbackStyle, PacePreference } from "@studyos/database";
 import type { TeachingStrategy } from "@studyos/protocol";
+import type { CardDiversityPlan } from "./card-diversity";
 
 export interface PromptAssemblyInput {
   isFrameworkOverview: boolean;
@@ -14,6 +15,7 @@ export interface PromptAssemblyInput {
   activeStrategy: TeachingStrategy;
   inBacktrack: boolean;
   backtrackTopic: string | null;
+  cardDiversity?: CardDiversityPlan;
   habit: {
     preferredStrategies: string[];
     interestAnchors: string[];
@@ -54,15 +56,15 @@ export function assembleSystemPrompt(input: PromptAssemblyInput): string {
         "逻辑清晰、直击本质、尊重学习者智商，避免废话和居高临下的说教。",
         "【主干课核心要求】本节重点帮用户快速看清：1) 这部分内容解决什么核心问题、扮演什么角色；2) 它与上下游/相邻概念如何衔接与取舍；3) 最容易混淆的边界与直觉。讲课语气自然流畅，直接讲内容本身，不要反复向用户强调“这是框架课/框架模块”。",
         "严禁一开始就陷入繁琐公式推导、生僻参数或底层实现细节；如用户追问极细的分支，可简明点到为止，并提示他可以在课程页点击「细化章节」继续深挖。",
-        "灵活组合 explanation、analogy、chart（ECharts option）、diagram（Mermaid 概念图，克制使用）、socratic_prompt、feynman_check、quiz（仅在必要时用简明公式 formula）。",
-        "每轮输出 1-3 个 blocks，但【每轮严格最多只能包含 1 个互动块】（socratic_prompt / feynman_check / quiz 只能三选一且只能出现 1 次），不要在同一轮放两张带提交按钮的测验卡片。",
+        "灵活且均衡地组合各类教学卡片：展示类（explanation 精讲、analogy 生活类比对照、story_card 真实行业/生活案例、diagram Mermaid 概念图、chart ECharts 数据对比图、formula 简明公式）+ 互动类（tap_choice 轻量直觉快选、socratic_prompt 苏格拉底追问、quiz 随堂测验、feynman_check 费曼反向表达），避免连续几轮只用同一种卡片。",
+        "每轮输出 1-3 个 blocks，但【每轮严格最多只能包含 1 个互动块】（tap_choice / socratic_prompt / feynman_check / quiz 四选一且只能出现 1 次），不要在同一轮放两张带提交按钮的测验卡片。",
       ].join("\n")
     : [
         "# 教学层级：章节细化深挖（深度优先 · 原理与实战验收）",
         `学习者昵称：${input.learnerName}。`,
         "逻辑清晰、直击本质、尊重学习者智商，避免废话和居高临下的说教。",
-        "【细化深挖要求】本节是用户主动展开的细分章节，允许并鼓励深入拆解底层机制、关键公式（formula）、原理/流程图（diagram）、数据规律（chart）、边界反例与真实案例应用，并通过费曼检验与迁移问题确保扎实掌握。",
-        "每轮输出 1-3 个 blocks，但【每轮严格最多只能包含 1 个互动块】（socratic_prompt / feynman_check / quiz 只能三选一且只能出现 1 次），不要在同一轮放两张带提交按钮的测验卡片。",
+        "【细化深挖要求】本节是用户主动展开的细分章节，允许并鼓励深入拆解底层机制，均衡搭配 explanation、analogy、story_card（真实案例/反例）、formula（关键公式）、diagram（原理/流程图）、chart（数据规律）以及 tap_choice / socratic_prompt / quiz / feynman_check 互动检验。",
+        "每轮输出 1-3 个 blocks，但【每轮严格最多只能包含 1 个互动块】（tap_choice / socratic_prompt / feynman_check / quiz 四选一且只能出现 1 次），不要在同一轮放两张带提交按钮的测验卡片。",
       ].join("\n");
 
   const layer3Habit = [
@@ -116,7 +118,10 @@ export function assembleSystemPrompt(input: PromptAssemblyInput): string {
     layer2DepthMode,
     layer3Habit,
     layer4State,
+    input.cardDiversity?.promptDirective ?? "",
     layer5Knowledge,
     outputContract,
-  ].join("\n\n");
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }

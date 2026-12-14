@@ -1,0 +1,291 @@
+import type { DampStage } from "@studyos/database";
+import type { TeachingStrategy } from "@studyos/protocol";
+
+export type ContentBlockType =
+  | "explanation"
+  | "analogy"
+  | "story_card"
+  | "diagram"
+  | "chart"
+  | "formula";
+
+export type InteractiveBlockType =
+  | "tap_choice"
+  | "socratic_prompt"
+  | "quiz"
+  | "feynman_check";
+
+export type AnyBlockType = ContentBlockType | InteractiveBlockType;
+
+const ALL_CONTENT_TYPES: ContentBlockType[] = [
+  "explanation",
+  "analogy",
+  "story_card",
+  "diagram",
+  "chart",
+  "formula",
+];
+
+const ALL_INTERACTIVE_TYPES: InteractiveBlockType[] = [
+  "tap_choice",
+  "socratic_prompt",
+  "quiz",
+  "feynman_check",
+];
+
+const BLOCK_LABELS: Record<AnyBlockType, string> = {
+  explanation: "explanation（文字精讲）",
+  analogy: "analogy（生活类比对照卡）",
+  story_card: "story_card（真实案例/情境故事卡）",
+  diagram: "diagram（Mermaid 流程/结构图）",
+  chart: "chart（ECharts 数据趋势/对比图）",
+  formula: "formula（KaTeX 核心公式卡）",
+  tap_choice: "tap_choice（轻量直觉快选卡）",
+  socratic_prompt: "socratic_prompt（苏格拉底追问卡）",
+  quiz: "quiz（随堂测验单/多选卡）",
+  feynman_check: "feynman_check（费曼反向表达卡）",
+};
+
+export interface TurnHistoryLike {
+  role: string;
+  blocksJson?: unknown;
+}
+
+export interface CardDiversityInput {
+  turns: TurnHistoryLike[];
+  dampStage: DampStage;
+  activeStrategy: TeachingStrategy;
+  isFrameworkOverview: boolean;
+  learnerMessage?: string;
+  /** Optional lesson order index so opening turns vary naturally across lessons. */
+  lessonOrderIndex?: number;
+}
+
+export interface CardDiversityPlan {
+  counts: Record<AnyBlockType, number>;
+  cooldownTypes: AnyBlockType[];
+  recommendedContent: ContentBlockType[];
+  recommendedInteractive: InteractiveBlockType | null;
+  explicitDiagramRequested: boolean;
+  explicitQuizRequested: boolean;
+  promptDirective: string;
+}
+
+function extractBlockTypes(blocksJson: unknown): AnyBlockType[] {
+  if (!Array.isArray(blocksJson)) return [];
+  const types: AnyBlockType[] = [];
+  for (const item of blocksJson) {
+    if (!item || typeof item !== "object") continue;
+    const t = String((item as Record<string, unknown>).type ?? "") as AnyBlockType;
+    if (t in BLOCK_LABELS) {
+      types.push(t);
+    }
+  }
+  return types;
+}
+
+function isExplicitDiagramRequest(message?: string): boolean {
+  if (!message) return false;
+  return /(画(个|张|一张)?图|流程图|架构图|时序图|图解|mermaid|画出来)/i.test(
+    message
+  );
+}
+
+function isExplicitQuizRequest(message?: string): boolean {
+  if (!message) return false;
+  return /(出(一)?道.*(测验|题)|考考我|来道题|做道题|小测验)/i.test(message);
+}
+
+export function buildCardDiversityPlan(
+  input: CardDiversityInput
+): CardDiversityPlan {
+  const counts: Record<AnyBlockType, number> = {
+    explanation: 0,
+    analogy: 0,
+    story_card: 0,
+    diagram: 0,
+    chart: 0,
+    formula: 0,
+    tap_choice: 0,
+    socratic_prompt: 0,
+    quiz: 0,
+    feynman_check: 0,
+  };
+
+  const tutorTurns = input.turns
+    .filter((t) => t.role === "TUTOR")
+    .map((t) => extractBlockTypes(t.blocksJson));
+
+  for (const types of tutorTurns) {
+    for (const t of types) {
+      counts[t] += 1;
+    }
+  }
+
+  const lastTurnTypes = tutorTurns.length > 0 ? tutorTurns[tutorTurns.length - 1] : [];
+  const last2TurnTypes = tutorTurns.slice(-2).flat();
+  const lastInteractive =
+    [...lastTurnTypes]
+      .reverse()
+      .find((t): t is InteractiveBlockType =>
+        (ALL_INTERACTIVE_TYPES as string[]).includes(t)
+      ) ?? null;
+
+  const explicitDiagramRequested = isExplicitDiagramRequest(input.learnerMessage);
+  const explicitQuizRequested = isExplicitQuizRequest(input.learnerMessage);
+
+  // 1. Compute cooldown / capped cards
+  const cooldownSet = new Set<AnyBlockType>();
+
+  // Diagram: strict cap of 2 per lesson & 2-turn cooldown (unless explicitly requested)
+  if (
+    !explicitDiagramRequested &&
+    (counts.diagram >= 2 ||
+      last2TurnTypes.includes("diagram") ||
+      input.dampStage === "PROVE" ||
+      input.dampStage === "COMPLETED")
+  ) {
+    cooldownSet.add("diagram");
+  }
+
+  // Rich visual / narrative cards: avoid back-to-back repeats & cap at 2 per lesson
+  for (const rich of ["analogy", "story_card", "chart", "formula"] as ContentBlockType[]) {
+    if (lastTurnTypes.includes(rich) || counts[rich] >= 2) {
+      cooldownSet.add(rich);
+    }
+  }
+
+  // Interactive cards: avoid repeating the exact same interactive type back-to-back
+  if (lastInteractive && !(explicitQuizRequested && lastInteractive === "quiz")) {
+    cooldownSet.add(lastInteractive);
+  }
+
+  // 2. Stage & strategy affinity for content cards
+  let stageContentPool: ContentBlockType[];
+  switch (input.dampStage) {
+    case "DIAGNOSE": {
+      const idx = Math.abs(input.lessonOrderIndex ?? 0) % 3;
+      stageContentPool =
+        idx === 0
+          ? ["explanation", "story_card", "analogy"]
+          : idx === 1
+            ? ["story_card", "explanation", "analogy"]
+            : ["analogy", "explanation", "story_card"];
+      break;
+    }
+    case "ANCHOR":
+      stageContentPool = ["analogy", "story_card", "diagram", "chart", "explanation"];
+      break;
+    case "MASTER":
+      stageContentPool = input.isFrameworkOverview
+        ? ["story_card", "chart", "diagram", "analogy", "formula", "explanation"]
+        : ["diagram", "formula", "chart", "story_card", "analogy", "explanation"];
+      break;
+    case "PROVE":
+      stageContentPool = ["explanation", "story_card", "analogy"];
+      break;
+    case "COMPLETED":
+      stageContentPool = ["explanation"];
+      break;
+  }
+
+  // Strategy nudges
+  if (input.activeStrategy === "visual_chart") {
+    stageContentPool = ["chart", "diagram", "formula", ...stageContentPool];
+  } else if (input.activeStrategy === "analogy_story") {
+    stageContentPool = ["analogy", "story_card", ...stageContentPool];
+  } else if (input.activeStrategy === "counterexample_shock") {
+    stageContentPool = ["story_card", "analogy", ...stageContentPool];
+  } else if (input.activeStrategy === "contrast_boundary") {
+    stageContentPool = ["diagram", "chart", "analogy", ...stageContentPool];
+  }
+
+  const uniqueContentPool = Array.from(new Set(stageContentPool)).filter(
+    (t) => !cooldownSet.has(t)
+  );
+  // Sort by least-used first while preserving stage affinity order for ties
+  const recommendedContent = [...uniqueContentPool]
+    .sort((a, b) => {
+      // Keep explanation available as helper, prefer underused rich cards first
+      const scoreA = a === "explanation" ? counts[a] + 1.5 : counts[a];
+      const scoreB = b === "explanation" ? counts[b] + 1.5 : counts[b];
+      return scoreA - scoreB;
+    })
+    .slice(0, 2);
+
+  if (recommendedContent.length === 0) {
+    recommendedContent.push("explanation");
+  }
+
+  // 3. Stage & strategy affinity for interactive card (at most 1 per turn)
+  let recommendedInteractive: InteractiveBlockType | null = null;
+  if (input.dampStage !== "COMPLETED") {
+    if (explicitQuizRequested) {
+      recommendedInteractive = "quiz";
+    } else {
+      let stageInteractivePool: InteractiveBlockType[];
+      switch (input.dampStage) {
+        case "DIAGNOSE": {
+          const idx = Math.abs(input.lessonOrderIndex ?? 0) % 2;
+          stageInteractivePool =
+            idx === 0
+              ? ["tap_choice", "socratic_prompt"]
+              : ["socratic_prompt", "tap_choice"];
+          break;
+        }
+        case "ANCHOR":
+          stageInteractivePool = ["socratic_prompt", "tap_choice", "quiz"];
+          break;
+        case "MASTER":
+          stageInteractivePool = ["quiz", "tap_choice", "socratic_prompt", "feynman_check"];
+          break;
+        case "PROVE":
+          stageInteractivePool = ["feynman_check", "quiz", "socratic_prompt"];
+          break;
+      }
+
+      if (input.activeStrategy === "feynman_teachback" && input.dampStage !== "DIAGNOSE") {
+        stageInteractivePool = ["feynman_check", ...stageInteractivePool];
+      } else if (input.activeStrategy === "socratic_probe") {
+        stageInteractivePool = ["socratic_prompt", ...stageInteractivePool];
+      }
+
+      const candidates = Array.from(new Set(stageInteractivePool));
+      const notCooled = candidates.filter((t) => !cooldownSet.has(t));
+      const pool = notCooled.length > 0 ? notCooled : candidates;
+
+      // Prefer interactive types that have been used least so far in this lesson
+      recommendedInteractive =
+        [...pool].sort((a, b) => counts[a] - counts[b])[0] ?? "socratic_prompt";
+    }
+  }
+
+  const cooldownTypes = Array.from(cooldownSet);
+  const usedSummary = [...ALL_CONTENT_TYPES, ...ALL_INTERACTIVE_TYPES]
+    .filter((t) => counts[t] > 0)
+    .map((t) => `${t}×${counts[t]}`)
+    .join("、");
+
+  const lines = [
+    "# 本轮教学卡片均衡调度（请结合内容自然选用，拒绝千篇一律）",
+    `本课已出现卡片统计：${usedSummary || "开场首轮（尚无历史卡片）"}`,
+    cooldownTypes.length > 0
+      ? `【本轮冷却/禁止重复】：${cooldownTypes.map((t) => BLOCK_LABELS[t]).join("、")}（避免同一类卡片高频刷屏）`
+      : "",
+    `【本轮优先展示类卡片（选 1~2 种最契合本节内容的）】：${recommendedContent.map((t) => BLOCK_LABELS[t]).join(" 或 ")}（可搭配简短 explanation 过渡）`,
+    recommendedInteractive
+      ? `【本轮优先互动卡片（每轮严格仅 1 个互动块）】：${BLOCK_LABELS[recommendedInteractive]}`
+      : "【本轮已结课】：无需输出互动卡片，仅输出简明总结 explanation。",
+    "卡片适配原则：story_card 用于真实行业/生活案例或反例故事（character 填自然角色如「案例观察」「一线实践」，emoji 用成熟图标如 📖/🏭/💼，不要幼稚化）；tap_choice 用于低负担直觉二选一/三选一快速判断；chart 仅在主题确实涉及数据趋势/比例/对比时使用（严禁为了凑数编造毫无意义的数字）；formula 仅在存在清晰定量关系时使用。",
+  ].filter(Boolean);
+
+  return {
+    counts,
+    cooldownTypes,
+    recommendedContent,
+    recommendedInteractive,
+    explicitDiagramRequested,
+    explicitQuizRequested,
+    promptDirective: lines.join("\n"),
+  };
+}

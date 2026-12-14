@@ -20,6 +20,7 @@ import {
   transitionDampState,
   type DampTurnEvaluation,
 } from "./damp-engine";
+import { buildCardDiversityPlan } from "./card-diversity";
 import { assembleSystemPrompt } from "./prompt-assembler";
 
 interface LlmTutorTurnPayload {
@@ -119,6 +120,16 @@ function normalizeRawBlock(raw: Record<string, unknown>): Record<string, unknown
     }
   } else if (obj.type === "explanation") {
     obj.markdown = obj.markdown ?? obj.content ?? obj.text ?? "";
+  } else if (obj.type === "story_card") {
+    obj.character = obj.character ?? "案例观察";
+    obj.narration = obj.narration ?? obj.content ?? obj.markdown ?? obj.text ?? "";
+  } else if (obj.type === "analogy") {
+    obj.title = obj.title ?? "生活类比";
+    obj.familiarDomain = obj.familiarDomain ?? "日常场景";
+    obj.scenario = obj.scenario ?? obj.description ?? obj.content ?? "";
+    if (!Array.isArray(obj.mappings)) {
+      obj.mappings = [];
+    }
   } else if (obj.type === "diagram") {
     const rawMermaid = String(
       obj.mermaid ?? obj.code ?? obj.diagram ?? obj.content ?? ""
@@ -326,6 +337,7 @@ export class ClassroomService {
     const openingBlocks = await this.generateOpeningBlocks({
       accountId,
       isFrameworkOverview: !node.parentNodeId,
+      lessonOrderIndex: node.orderIndex,
       learnerName: profile.name,
       goalTitle: node.goal.title,
       diagnosticContext: node.goal.diagnosticContext,
@@ -751,6 +763,7 @@ export class ClassroomService {
   private async generateOpeningBlocks(input: {
     accountId: string;
     isFrameworkOverview: boolean;
+    lessonOrderIndex?: number;
     learnerName: string;
     goalTitle: string;
     diagnosticContext?: string | null;
@@ -770,6 +783,14 @@ export class ClassroomService {
     };
   }): Promise<TeachingBlock[]> {
     try {
+      const cardDiversity = buildCardDiversityPlan({
+        turns: [],
+        dampStage: input.dampStage,
+        activeStrategy: input.activeStrategy,
+        isFrameworkOverview: input.isFrameworkOverview,
+        lessonOrderIndex: input.lessonOrderIndex,
+      });
+
       const systemPrompt = assembleSystemPrompt({
         isFrameworkOverview: input.isFrameworkOverview,
         learnerName: input.learnerName,
@@ -783,6 +804,7 @@ export class ClassroomService {
         activeStrategy: input.activeStrategy,
         inBacktrack: false,
         backtrackTopic: null,
+        cardDiversity,
         habit: input.habit,
       });
 
@@ -798,6 +820,17 @@ export class ClassroomService {
             : input.isFrameworkOverview
               ? `请为「${input.nodeTitle}」生成微课堂开场：先用自然简明的引言说明这节课解决什么问题、在「${input.goalTitle}」整体脉络中的作用（不要机械提及“框架/模块”等元术语），再用 1 个低负担问题了解学习者当前直觉。`
               : `请为细化章节「${input.nodeTitle}」生成微课堂开场：先说明本节要深挖的具体机制或难点，再用 1 个诊断问题摸清学习者当前理解。`,
+        review: {
+          scene: "classroom_opening",
+          contextSummary: `课程：${input.goalTitle}；当前课时：${input.nodeTitle}（${input.nodeSummary}）；阶段：${input.dampStage}`,
+          blockedCardTypes: cardDiversity.cooldownTypes,
+          preferredCardTypes: [
+            ...cardDiversity.recommendedContent,
+            ...(cardDiversity.recommendedInteractive
+              ? [cardDiversity.recommendedInteractive]
+              : []),
+          ],
+        },
       });
 
       if (Array.isArray(data.blocks) && data.blocks.length > 0) {
@@ -880,6 +913,14 @@ export class ClassroomService {
     summaryMarkdown: string | null;
   }> {
     try {
+      const cardDiversity = buildCardDiversityPlan({
+        turns: input.session.turns,
+        dampStage: input.session.dampStage,
+        activeStrategy: input.session.activeStrategy as TeachingStrategy,
+        isFrameworkOverview: !input.session.node.parentNodeId,
+        learnerMessage: input.learnerMessage,
+      });
+
       const systemPrompt = assembleSystemPrompt({
         isFrameworkOverview: !input.session.node.parentNodeId,
         learnerName: input.session.profile.name,
@@ -893,6 +934,7 @@ export class ClassroomService {
         activeStrategy: input.session.activeStrategy as TeachingStrategy,
         inBacktrack: input.session.inBacktrack,
         backtrackTopic: input.session.backtrackTopic,
+        cardDiversity,
         habit: input.habit,
       });
 
@@ -913,6 +955,18 @@ export class ClassroomService {
         fastInteractive: true,
         systemPrompt,
         userPrompt: `最近课堂对话：\n${historyText}\n\n学习者最新回复：${input.learnerMessage}\n\n请先客观评估该回复，并输出下一批 TeachingBlock。`,
+        review: {
+          scene: "classroom_turn",
+          contextSummary: `课程：${input.session.goal.title}；当前课时：${input.session.node.title}；阶段：${input.session.dampStage}；学习者刚刚说：${input.learnerMessage.slice(0, 160)}`,
+          blockedCardTypes: cardDiversity.cooldownTypes,
+          preferredCardTypes: [
+            ...cardDiversity.recommendedContent,
+            ...(cardDiversity.recommendedInteractive
+              ? [cardDiversity.recommendedInteractive]
+              : []),
+          ],
+          explicitDiagramRequested: cardDiversity.explicitDiagramRequested,
+        },
       });
 
       const ev = data.evaluation ?? {};
