@@ -282,6 +282,17 @@ export class AiOutputReviewerService {
     const l1 = this.runL1Checks(draft, ctx);
 
     if (!this.isEnabled() || !invokeL2 || !L2_SCENES.has(ctx.scene)) {
+      if (l1.flags.length > 0) {
+        this.logReviewDiff({
+          scene: ctx.scene,
+          context: ctx.contextSummary,
+          stage: "L1",
+          latencyMs: 0,
+          issues: l1.flags,
+          before: draft,
+          after: l1.data,
+        });
+      }
       return {
         data: l1.data,
         reviewed: false,
@@ -312,8 +323,18 @@ export class AiOutputReviewerService {
 
       if (verdict?.passed !== false || !verdict.patched || typeof verdict.patched !== "object") {
         if (l1.flags.length > 0) {
+          this.logReviewDiff({
+            scene: ctx.scene,
+            context: ctx.contextSummary,
+            stage: "L1",
+            latencyMs,
+            issues: l1.flags,
+            before: draft,
+            after: l1.data,
+          });
+        } else {
           this.logger.log(
-            `[AI-Review] scene=${ctx.scene} passed=true latencyMs=${latencyMs} l1Flags=${JSON.stringify(l1.flags)}`
+            `[AI-Review] scene=${ctx.scene} passed=true patched=false latencyMs=${latencyMs}`
           );
         }
         return {
@@ -326,16 +347,23 @@ export class AiOutputReviewerService {
 
       const merged = this.mergePatchedOutput(l1.data, verdict.patched, ctx);
       const postL1 = this.runL1Checks(merged, ctx);
+      const allIssues = [...l1.flags, ...issues];
 
-      this.logger.log(
-        `[AI-Review] scene=${ctx.scene} passed=false patched=true latencyMs=${latencyMs} issues=${JSON.stringify([...l1.flags, ...issues])}`
-      );
+      this.logReviewDiff({
+        scene: ctx.scene,
+        context: ctx.contextSummary,
+        stage: l1.flags.length > 0 ? "L1+L2" : "L2",
+        latencyMs,
+        issues: allIssues,
+        before: draft,
+        after: postL1.data,
+      });
 
       return {
         data: postL1.data,
         reviewed: true,
         patched: true,
-        issues: [...l1.flags, ...issues],
+        issues: allIssues,
       };
     } catch (err) {
       const latencyMs = Date.now() - start;
@@ -344,6 +372,17 @@ export class AiOutputReviewerService {
           err instanceof Error ? err.message : String(err)
         }`
       );
+      if (l1.flags.length > 0) {
+        this.logReviewDiff({
+          scene: ctx.scene,
+          context: ctx.contextSummary,
+          stage: "L1",
+          latencyMs,
+          issues: l1.flags,
+          before: draft,
+          after: l1.data,
+        });
+      }
       return {
         data: l1.data,
         reviewed: false,
@@ -351,6 +390,65 @@ export class AiOutputReviewerService {
         issues: l1.flags,
       };
     }
+  }
+
+  private extractReviewSnapshot(data: unknown, scene: ReviewScene): unknown {
+    if (!data || typeof data !== "object") return data;
+    const obj = data as Record<string, unknown>;
+    if (scene === "classroom_turn" || scene === "classroom_opening") {
+      return { blocks: obj.blocks ?? [] };
+    }
+    if (scene === "course_diagnose") {
+      return {
+        readyToDesign: obj.readyToDesign,
+        tutorMessage: obj.tutorMessage,
+        quickChoices: obj.quickChoices,
+      };
+    }
+    if (scene === "course_syllabus") {
+      return {
+        objective: obj.objective,
+        targetLevel: obj.targetLevel,
+        lessons: obj.lessons,
+      };
+    }
+    if (scene === "node_expand") {
+      return { nodes: obj.nodes ?? [] };
+    }
+    return data;
+  }
+
+  private safeSerialize(value: unknown, maxChars = 6000): string {
+    try {
+      const text = JSON.stringify(value);
+      if (text.length <= maxChars) return text;
+      return `${text.slice(0, maxChars)}...(truncated ${text.length - maxChars} chars)`;
+    } catch {
+      return String(value);
+    }
+  }
+
+  private logReviewDiff(entry: {
+    scene: ReviewScene;
+    context: string;
+    stage: "L1" | "L2" | "L1+L2";
+    latencyMs: number;
+    issues: string[];
+    before: unknown;
+    after: unknown;
+  }): void {
+    const beforeSnap = this.extractReviewSnapshot(entry.before, entry.scene);
+    const afterSnap = this.extractReviewSnapshot(entry.after, entry.scene);
+    const payload = {
+      scene: entry.scene,
+      stage: entry.stage,
+      latencyMs: entry.latencyMs,
+      context: entry.context.slice(0, 200),
+      issues: entry.issues,
+      before: beforeSnap,
+      after: afterSnap,
+    };
+    this.logger.log(`[AI-Review-Diff] ${this.safeSerialize(payload, 10000)}`);
   }
 
   private mergePatchedOutput<T>(
