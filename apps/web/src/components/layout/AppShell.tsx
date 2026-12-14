@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home } from "lucide-react";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 const EXCLUDED_PATHS = new Set(["/", "/login", "/register"]);
@@ -39,16 +38,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
             <Link
               href="/"
-              aria-label="返回首页"
               title="返回首页"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-primary)] transition hover:border-[var(--accent)] hover:text-[var(--accent)] sm:w-auto sm:gap-1.5 sm:px-2.5"
-            >
-              <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="hidden text-xs font-medium sm:inline">首页</span>
-            </Link>
-            <Link
-              href="/"
-              className="shrink-0 text-base font-bold tracking-tight text-[var(--accent)] sm:text-lg"
+              className="shrink-0 text-lg font-bold tracking-tight text-[var(--accent)] transition hover:opacity-80"
             >
               StudyOS
             </Link>

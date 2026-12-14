@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Home } from "lucide-react";
 import type {
   ActiveSessionSummaryDto,
   AuthAccountDto,
@@ -259,20 +258,10 @@ export default function HomePage() {
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 h-14 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/95 backdrop-blur">
         <div className="mx-auto flex h-full max-w-6xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-2 sm:gap-2.5">
+          <div className="flex items-center gap-2.5">
             <Link
               href="/"
-              aria-label="首页"
-              title="首页"
-              aria-current="page"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent)] transition sm:w-auto sm:gap-1.5 sm:px-2.5"
-            >
-              <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="hidden text-xs font-medium sm:inline">首页</span>
-            </Link>
-            <Link
-              href="/"
-              className="text-base font-bold tracking-tight text-[var(--accent)] sm:text-lg"
+              className="text-lg font-bold tracking-tight text-[var(--accent)] transition hover:opacity-80"
             >
               StudyOS
             </Link>
