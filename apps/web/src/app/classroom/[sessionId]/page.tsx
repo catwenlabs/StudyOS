@@ -1,7 +1,6 @@
 "use client";
 
 import { use, useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import ReactMarkdown from "react-markdown";
@@ -9,26 +8,10 @@ import remarkGfm from "remark-gfm";
 import type {
   ClassroomSessionDto,
   LearnerProfileDto,
-  LearningGraphDto,
   TeachingBlock,
 } from "@studyos/protocol";
 import { api, getActiveProfileId } from "@/lib/api";
 import { TeachingBlockRenderer } from "@/components/blocks/TeachingBlockRenderer";
-
-const YouthLearningGraph = dynamic(
-  () =>
-    import("@/components/graph/YouthLearningGraph").then(
-      (mod) => mod.YouthLearningGraph
-    ),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-64 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] text-xs text-[var(--text-secondary)]">
-        正在加载知识图谱...
-      </div>
-    ),
-  }
-);
 
 const STAGE_LABEL: Record<string, string> = {
   DIAGNOSE: "摸底了解",
@@ -58,9 +41,6 @@ export default function ClassroomPage({
   const router = useRouter();
   const [profile, setProfile] = useState<LearnerProfileDto | null>(null);
   const [session, setSession] = useState<ClassroomSessionDto | null>(null);
-  const [graph, setGraph] = useState<LearningGraphDto | null>(null);
-  const [showGraphDrawer, setShowGraphDrawer] = useState(false);
-  const [graphFullscreen, setGraphFullscreen] = useState(false);
 
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -78,7 +58,6 @@ export default function ClassroomPage({
     setStageReason(null);
     setGoingNext(false);
     setRestarting(false);
-    setGraphFullscreen(false);
     try {
       const [meRes, sessRes] = await Promise.all([
         api.me(),
@@ -90,7 +69,6 @@ export default function ClassroomPage({
       setProfile(found);
       setSession(sessRes);
       const graphRes = await api.getGraph(sessRes.goalId);
-      setGraph(graphRes);
 
       // Derive next lesson strictly after current node so the last lesson never wraps back to lesson 1
       const currentIdx = graphRes.nodes.findIndex((n) => n.id === sessRes.nodeId);
@@ -317,13 +295,6 @@ export default function ClassroomPage({
             <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--accent)]">
               {STAGE_LABEL[session.dampStage] ?? session.dampStage}
             </span>
-            <button
-              type="button"
-              onClick={() => setShowGraphDrawer((v) => !v)}
-              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)]"
-            >
-              {showGraphDrawer ? "收起图谱" : "图谱"}
-            </button>
             {!isCompleted && (
               <button
                 type="button"
@@ -491,89 +462,6 @@ export default function ClassroomPage({
 
           <div ref={bottomRef} />
         </div>
-
-        {/* Collapsible Mini Graph Sidebar (Desktop) + Bottom Sheet (Mobile) */}
-        {showGraphDrawer && graph && (
-          <>
-            <aside className="hidden w-96 shrink-0 lg:block">
-              <div className="sticky top-32 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-xs">
-                <p className="mb-2 text-xs font-semibold text-[var(--text-primary)]">
-                  当前课程总览图谱
-                </p>
-                <YouthLearningGraph
-                  nodes={graph.nodes}
-                  edges={graph.edges}
-                  selectedNodeId={session.nodeId}
-                  compact
-                  fullscreen={false}
-                  onFullscreenChange={(next) => {
-                    if (next) setGraphFullscreen(true);
-                  }}
-                  onSelectNode={(n) => {
-                    if (n.id !== session.nodeId) {
-                      router.push(`/goals/${session.goalId}`);
-                    }
-                  }}
-                />
-              </div>
-            </aside>
-
-            <div className="fixed inset-0 z-40 flex items-end bg-slate-900/40 backdrop-blur-xs dark:bg-black/65 lg:hidden">
-              <div className="w-full rounded-t-3xl border-t border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xl">
-                <div className="mb-3 flex items-center justify-between">
-                  <p className="text-sm font-semibold text-[var(--text-primary)]">
-                    当前课程总览图谱
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setShowGraphDrawer(false)}
-                    className="rounded-lg border border-[var(--border-subtle)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)]"
-                  >
-                    关闭
-                  </button>
-                </div>
-                <YouthLearningGraph
-                  nodes={graph.nodes}
-                  edges={graph.edges}
-                  selectedNodeId={session.nodeId}
-                  compact
-                  fullscreen={false}
-                  onFullscreenChange={(next) => {
-                    if (next) {
-                      setShowGraphDrawer(false);
-                      setGraphFullscreen(true);
-                    }
-                  }}
-                  onSelectNode={(n) => {
-                    setShowGraphDrawer(false);
-                    if (n.id !== session.nodeId) {
-                      router.push(`/goals/${session.goalId}`);
-                    }
-                  }}
-                />
-              </div>
-            </div>
-          </>
-        )}
-
-        {graphFullscreen && graph && (
-          <div className="fixed inset-0 z-50">
-            <YouthLearningGraph
-              nodes={graph.nodes}
-              edges={graph.edges}
-              selectedNodeId={session.nodeId}
-              compact
-              fullscreen
-              onFullscreenChange={setGraphFullscreen}
-              onSelectNode={(n) => {
-                setGraphFullscreen(false);
-                if (n.id !== session.nodeId) {
-                  router.push(`/goals/${session.goalId}`);
-                }
-              }}
-            />
-          </div>
-        )}
       </div>
 
       {/* Bottom Composer */}
