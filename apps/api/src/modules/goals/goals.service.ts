@@ -12,6 +12,7 @@ import type {
   KnowledgeNodeDto,
   LearningGoalSummaryDto,
   LearningGraphDto,
+  RegenerateGoalRequest,
 } from "@studyos/protocol";
 import type { EdgeType } from "@studyos/database";
 import { PrismaService } from "../../prisma/prisma.service";
@@ -284,6 +285,106 @@ export class GoalsService {
     };
   }
 
+  async regenerateGoal(
+    accountId: string,
+    profileId: string,
+    goalId: string,
+    input: RegenerateGoalRequest = {}
+  ): Promise<LearningGraphDto> {
+    const goal = await this.prisma.learningGoal.findFirst({
+      where: { id: goalId, profileId },
+      include: {
+        nodes: { orderBy: { orderIndex: "asc" } },
+      },
+    });
+    if (!goal) {
+      throw new NotFoundException("学习目标不存在");
+    }
+
+    const priorMastered = await this.prisma.knowledgeNode.findMany({
+      where: {
+        goal: { profileId, id: { not: goalId } },
+        status: { in: ["MASTERED", "SKIPPED"] },
+      },
+      select: { title: true },
+      take: 20,
+    });
+    const priorMasteredTitles = priorMastered.map((n) => n.title);
+    const previousLessonTitles = goal.nodes
+      .filter((n) => !n.parentNodeId)
+      .map((n) => n.title);
+
+    // Generate & review the new syllabus BEFORE touching existing DB records
+    const generated = await this.designCourseSyllabus({
+      accountId,
+      title: goal.title,
+      objective: goal.objective,
+      targetLevel: goal.targetLevel,
+      diagnosticContext: goal.diagnosticContext ?? undefined,
+      priorMasteredTitles,
+      previousLessonTitles,
+      regenerateFeedback: input.feedback?.trim() || undefined,
+    });
+
+    await this.prisma.$transaction(async (tx) => {
+      // Clear old sessions (cascades turns/events/evidences), edges, and nodes
+      await tx.classroomSession.deleteMany({ where: { goalId: goal.id } });
+      await tx.knowledgeEdge.deleteMany({ where: { goalId: goal.id } });
+      await tx.knowledgeNode.deleteMany({ where: { goalId: goal.id } });
+
+      await tx.learningGoal.update({
+        where: { id: goal.id },
+        data: {
+          objective: generated.objective?.trim() || goal.objective,
+          targetLevel: generated.targetLevel?.trim() || goal.targetLevel,
+          status: "ACTIVE",
+        },
+      });
+
+      const keyToNodeId = new Map<string, string>();
+      for (let i = 0; i < generated.lessons.length; i++) {
+        const raw = generated.lessons[i];
+        const node = await tx.knowledgeNode.create({
+          data: {
+            goalId: goal.id,
+            title: raw.title.slice(0, 60),
+            summary: raw.summary.slice(0, 240),
+            difficulty: Math.max(
+              1,
+              Math.min(5, Math.round(raw.difficulty ?? 1 + Math.floor(i / 3)))
+            ),
+            orderIndex: i,
+          },
+        });
+        keyToNodeId.set(raw.key, node.id);
+      }
+
+      const edgeDedup = new Set<string>();
+      for (const rawEdge of generated.overviewLinks) {
+        const sourceId = keyToNodeId.get(rawEdge.from);
+        const targetId = keyToNodeId.get(rawEdge.to);
+        if (!sourceId || !targetId || sourceId === targetId) continue;
+        const edgeType: EdgeType =
+          rawEdge.type === "RELATED" ? "RELATED" : "PREREQUISITE";
+        const dedupKey = `${sourceId}:${targetId}:${edgeType}`;
+        if (edgeDedup.has(dedupKey)) continue;
+        edgeDedup.add(dedupKey);
+
+        await tx.knowledgeEdge.create({
+          data: {
+            goalId: goal.id,
+            sourceNodeId: sourceId,
+            targetNodeId: targetId,
+            edgeType,
+            label: rawEdge.label?.slice(0, 24) ?? null,
+          },
+        });
+      }
+    });
+
+    return this.getGraph(profileId, goalId);
+  }
+
   async getGraph(profileId: string, goalId: string): Promise<LearningGraphDto> {
     const goal = await this.prisma.learningGoal.findFirst({
       where: { id: goalId, profileId },
@@ -523,6 +624,8 @@ export class GoalsService {
     targetLevel?: string;
     diagnosticContext?: string;
     priorMasteredTitles: string[];
+    previousLessonTitles?: string[];
+    regenerateFeedback?: string;
   }): Promise<DesignedCoursePayload> {
     try {
       const { data } = await this.ai.chatJson<DesignedCoursePayload>({
@@ -550,12 +653,18 @@ export class GoalsService {
           input.priorMasteredTitles.length
             ? `学习者此前在其他主题已掌握的内容（可直接衔接、减少重复铺垫）：${input.priorMasteredTitles.join("、")}`
             : "",
+          input.previousLessonTitles?.length
+            ? `【重新生成说明】学习者对上一版大纲（${input.previousLessonTitles.join(" / ")}）不够满意，希望你彻底重新梳理，剔除空泛、边缘或不重要的章节，更精准地抓住「${input.title}」最硬核的关键概念与机制。`
+            : "",
+          input.regenerateFeedback
+            ? `【学习者本次明确提出的调整要求（务必优先满足）】\n${input.regenerateFeedback}`
+            : "",
         ]
           .filter(Boolean)
           .join("\n"),
         review: {
           scene: "course_syllabus",
-          contextSummary: `课程大纲设计主题：${input.title}${input.objective ? `；目标：${input.objective}` : ""}${input.diagnosticContext ? `；摸底背景：${input.diagnosticContext.slice(0, 120)}` : ""}`,
+          contextSummary: `课程大纲设计主题：${input.title}${input.objective ? `；目标：${input.objective}` : ""}${input.regenerateFeedback ? `；用户重生成要求：${input.regenerateFeedback}` : ""}${input.diagnosticContext ? `；摸底背景：${input.diagnosticContext.slice(0, 120)}` : ""}`,
         },
       });
 

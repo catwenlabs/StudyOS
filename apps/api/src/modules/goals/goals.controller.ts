@@ -11,8 +11,10 @@ import {
 import {
   CreateGoalRequestSchema,
   DiagnoseCourseRequestSchema,
+  RegenerateGoalRequestSchema,
   type CreateGoalRequest,
   type DiagnoseCourseRequest,
+  type RegenerateGoalRequest,
 } from "@studyos/protocol";
 import { ZodValidationPipe } from "../../common/zod-validation.pipe";
 import { ProfileContextService } from "../../common/profile-context.service";
@@ -79,6 +81,26 @@ export class GoalsController {
       profileId
     );
     return this.goalsService.getGraph(profile.id, goalId);
+  }
+
+  @Post(":goalId/regenerate")
+  async regenerateGoal(
+    @CurrentAccount() account: AuthenticatedAccount,
+    @Headers("x-learner-profile-id") profileId: string | undefined,
+    @Param("goalId") goalId: string,
+    @Body(new ZodValidationPipe(RegenerateGoalRequestSchema))
+    body: RegenerateGoalRequest
+  ) {
+    const profile = await this.profileContext.resolveProfile(
+      account.accountId,
+      profileId
+    );
+    return this.goalsService.regenerateGoal(
+      account.accountId,
+      profile.id,
+      goalId,
+      body
+    );
   }
 
   @Delete(":goalId")

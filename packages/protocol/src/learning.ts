@@ -24,6 +24,11 @@ export const CreateGoalRequestSchema = z.object({
 });
 export type CreateGoalRequest = z.infer<typeof CreateGoalRequestSchema>;
 
+export const RegenerateGoalRequestSchema = z.object({
+  feedback: z.string().max(400).optional(),
+});
+export type RegenerateGoalRequest = z.infer<typeof RegenerateGoalRequestSchema>;
+
 export const DiagnoseCourseTurnSchema = z.object({
   role: z.enum(["tutor", "learner"]),
   text: z.string().min(1).max(1000),

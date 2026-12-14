@@ -15,6 +15,7 @@ import type {
   LearningGraphDto,
   LlmSettingsDto,
   LoginRequest,
+  RegenerateGoalRequest,
   RegisterRequest,
   RespondClassroomRequest,
   TeachingBlock,
@@ -339,6 +340,11 @@ export const api = {
     }),
   getGraph: (goalId: string) =>
     request<LearningGraphDto>(`/goals/${goalId}/graph`),
+  regenerateGoal: (goalId: string, body: RegenerateGoalRequest = {}) =>
+    request<LearningGraphDto>(`/goals/${goalId}/regenerate`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   deleteGoal: (goalId: string) =>
     request<{ deleted: true }>(`/goals/${goalId}`, {
       method: "DELETE",

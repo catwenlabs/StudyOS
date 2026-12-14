@@ -4,7 +4,7 @@ import { use, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { X } from "lucide-react";
+import { RefreshCw, X } from "lucide-react";
 import type {
   KnowledgeNodeDto,
   LearnerProfileDto,
@@ -67,7 +67,23 @@ export default function GoalCoursePage({
   const [loading, setLoading] = useState(true);
   const [busyNodeId, setBusyNodeId] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [regenOpen, setRegenOpen] = useState(false);
+  const [regenFeedback, setRegenFeedback] = useState("");
+  const [regenerating, setRegenerating] = useState(false);
+  const [regenSeconds, setRegenSeconds] = useState(0);
+  const [regenError, setRegenError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!regenerating) {
+      setRegenSeconds(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setRegenSeconds((s) => s + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [regenerating]);
 
   async function loadAll() {
     try {
@@ -208,6 +224,30 @@ export default function GoalCoursePage({
     }
   }
 
+  async function onRegenerateSyllabus(e?: React.FormEvent) {
+    e?.preventDefault();
+    if (!graph || regenerating) return;
+    setRegenerating(true);
+    setRegenError(null);
+    setError(null);
+    try {
+      const updated = await api.regenerateGoal(goalId, {
+        feedback: regenFeedback.trim() || undefined,
+      });
+      setGraph(updated);
+      setSelectedNode(null);
+      setActiveTab("course");
+      setRegenFeedback("");
+      setRegenOpen(false);
+    } catch (err) {
+      setRegenError(
+        err instanceof Error ? err.message : "重新生成大纲失败，请稍后重试"
+      );
+    } finally {
+      setRegenerating(false);
+    }
+  }
+
   function getNodeDepth(node: KnowledgeNodeDto): number {
     if (!graph) return 0;
     const map = new Map(graph.nodes.map((n) => [n.id, n]));
@@ -278,6 +318,10 @@ export default function GoalCoursePage({
     graph.goal.totalNodes > 0
       ? Math.round((graph.goal.masteredNodes / graph.goal.totalNodes) * 100)
       : 0;
+  const studiedCount =
+    graph.goal.masteredNodes +
+    graph.goal.inProgressNodes +
+    graph.goal.needsReviewNodes;
 
   return (
     <div className="min-h-[calc(100vh-3.5rem)]">
@@ -290,6 +334,18 @@ export default function GoalCoursePage({
             <span className="hidden sm:inline">
               课程进度 {graph.goal.masteredNodes}/{graph.goal.totalNodes}（{progressPct}%）
             </span>
+            <button
+              type="button"
+              onClick={() => {
+                setRegenError(null);
+                setRegenOpen(true);
+              }}
+              disabled={busyAction !== null || regenerating}
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-50"
+            >
+              <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>重新生成大纲</span>
+            </button>
             <button
               type="button"
               onClick={onDeleteCourse}
@@ -594,6 +650,122 @@ export default function GoalCoursePage({
           </div>
         )}
       </main>
+
+      {regenOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs dark:bg-black/65">
+          <div className="w-full max-w-lg rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-[var(--accent)]">
+                  重新规划课程大纲
+                </p>
+                <h2 className="mt-0.5 text-lg font-semibold text-[var(--text-primary)]">
+                  {graph.goal.title}
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={regenerating}
+                onClick={() => setRegenOpen(false)}
+                aria-label="关闭"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:opacity-40"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {studiedCount > 0 && (
+              <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
+                当前已有 {studiedCount} 节学习记录。重新生成会清空本课程旧的课时进度与课堂记录，以全新大纲从头开始（若生成失败则不会改动现有课程）。
+              </div>
+            )}
+
+            <form onSubmit={onRegenerateSyllabus} className="mt-4 space-y-3">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                  希望怎么调整？（可选，不填则自动围绕核心概念重构）
+                </label>
+                <textarea
+                  rows={3}
+                  maxLength={400}
+                  disabled={regenerating}
+                  value={regenFeedback}
+                  onChange={(e) => setRegenFeedback(e.target.value)}
+                  placeholder="例如：去掉泛泛而谈的介绍课，聚焦底层核心机制与实战案例；或者补充某个你最关心的子方向..."
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)] disabled:opacity-50"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {[
+                  "更抓核心概念、去掉空洞水课",
+                  "更通俗白话、多结合生活案例",
+                  "更深入底层原理与关键机制",
+                ].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    disabled={regenerating}
+                    onClick={() =>
+                      setRegenFeedback((prev) =>
+                        prev.includes(preset)
+                          ? prev
+                          : prev.trim()
+                            ? `${prev.trim()}；${preset}`
+                            : preset
+                      )
+                    }
+                    className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-1 text-xs text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-40"
+                  >
+                    + {preset}
+                  </button>
+                ))}
+              </div>
+
+              {regenerating && (
+                <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200">
+                  <div className="flex items-center justify-between gap-2 text-xs font-medium">
+                    <div className="flex items-center gap-2">
+                      <span className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-emerald-200 border-t-emerald-600 dark:border-emerald-800 dark:border-t-emerald-400" />
+                      <span>正在重新提炼核心大纲并完成质量审核...</span>
+                    </div>
+                    <span className="shrink-0 tabular-nums text-emerald-700 dark:text-emerald-300">
+                      {regenSeconds}s
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-emerald-200/70 dark:bg-emerald-900/70">
+                    <div className="animate-indeterminate-bar h-full w-2/5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
+                  </div>
+                </div>
+              )}
+
+              {regenError && (
+                <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600 dark:bg-red-950/50 dark:text-red-300">
+                  {regenError}
+                </p>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={regenerating}
+                  onClick={() => setRegenOpen(false)}
+                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-4 py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                >
+                  取消
+                </button>
+                <button
+                  type="submit"
+                  disabled={regenerating}
+                  className="rounded-xl bg-[var(--accent-solid)] px-4 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+                >
+                  {regenerating ? "重新生成中..." : "确认重新生成"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
