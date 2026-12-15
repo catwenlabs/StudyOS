@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { ConfigService } from "@nestjs/config";
+import { sanitizeMermaidCode, validateMermaidSyntax } from "@studyos/protocol";
 import { AiOutputReviewerService } from "./ai-output-reviewer.service";
 
 function makeConfig(overrides: Record<string, string> = {}): ConfigService {
@@ -191,5 +192,90 @@ describe("AiOutputReviewerService", () => {
         (e) => e.from !== "l1" && e.to !== "l6"
       )
     );
+  });
+
+  it("L1 auto-sanitizes nested double quotes and hybrid dotted arrows in Mermaid diagrams", async () => {
+    const reviewer = new AiOutputReviewerService(makeConfig());
+    const brokenNestedQuotes = [
+      "flowchart TD",
+      '    A["同事开口求你"] --> B{"先掂量关系好不好?"}',
+      '    B -- "只看事情本身方不方便" --> F["不方便就直接说""今天不行"""]',
+    ].join("\n");
+    const brokenDottedArrow = [
+      "flowchart TD",
+      '    C["内心不内耗<br/>关系反而更清楚"]',
+      '    G["被讨厌、失去信任"]',
+      '    C -.->|"两回事".- G',
+    ].join("\n");
+
+    assert.equal(validateMermaidSyntax(brokenNestedQuotes).valid, false);
+    assert.equal(validateMermaidSyntax(brokenDottedArrow).valid, false);
+
+    const fixedQuotes = sanitizeMermaidCode(brokenNestedQuotes);
+    const fixedArrow = sanitizeMermaidCode(brokenDottedArrow);
+    assert.match(fixedQuotes, /F\["不方便就直接说「今天不行」"\]/);
+    assert.match(fixedArrow, /C -.->\|"两回事"\| G/);
+    assert.equal(validateMermaidSyntax(fixedQuotes).valid, true);
+    assert.equal(validateMermaidSyntax(fixedArrow).valid, true);
+
+    const result = await reviewer.review(
+      {
+        blocks: [
+          {
+            id: "diag_1",
+            type: "diagram",
+            title: "决策路线",
+            mermaid: brokenNestedQuotes,
+          },
+        ],
+      },
+      { scene: "classroom_turn", contextSummary: "拒绝话术" },
+      async () => ({ passed: true })
+    );
+
+    assert.equal(result.patched, true);
+    assert.match(
+      (result.data.blocks[0] as { mermaid: string }).mermaid,
+      /F\["不方便就直接说「今天不行」"\]/
+    );
+  });
+
+  it("does not report patched=true when L1 only raises an advisory warning and ignores quoted dialogue question marks", async () => {
+    const reviewer = new AiOutputReviewerService(makeConfig());
+
+    // Quoted dialogue question mark inside 「...」 should not be miscounted as 2 questions
+    const quotedCheck = reviewer.runL1Checks(
+      {
+        blocks: [
+          {
+            id: "q_quoted",
+            type: "quiz",
+            questionId: "q1",
+            questionType: "single",
+            stem: "周五下班前，关系不错的同事小赵说：「周六你没事吧？帮我到城东取个材料，就一趟！」你周六确实约了家人。按「新尺子」，开口回话前你脑子里该过的问题是？",
+            options: [
+              { id: "a", label: "选项A" },
+              { id: "b", label: "选项B" },
+            ],
+          },
+        ],
+      },
+      { scene: "classroom_turn", contextSummary: "拒绝话术" }
+    );
+    assert.equal(quotedCheck.flags.length, 0);
+
+    // Real advisory L1 flag (vague prompt) where L2 returns passed=true must NOT set patched=true
+    const unchangedResult = await reviewer.review(
+      {
+        blocks: [
+          { id: "b1", type: "socratic_prompt", question: "你怎么看？" },
+        ],
+      },
+      { scene: "classroom_turn", contextSummary: "测试" },
+      async () => ({ passed: true })
+    );
+    assert.equal(unchangedResult.reviewed, true);
+    assert.equal(unchangedResult.patched, false);
+    assert.ok(unchangedResult.issues.some((i) => i.includes("空泛")));
   });
 });

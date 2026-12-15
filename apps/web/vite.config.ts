@@ -10,6 +10,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": resolve(__dirname, "src"),
+      "@studyos/protocol": resolve(__dirname, "../../packages/protocol/src/index.ts"),
     },
   },
   server: {

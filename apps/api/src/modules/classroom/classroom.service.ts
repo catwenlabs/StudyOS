@@ -1,6 +1,7 @@
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import {
+  sanitizeMermaidCode,
   TeachingBlockSchema,
   type ActiveSessionSummaryDto,
   type ClassroomSessionDto,
@@ -133,11 +134,8 @@ function normalizeRawBlock(raw: Record<string, unknown>): Record<string, unknown
   } else if (obj.type === "diagram") {
     const rawMermaid = String(
       obj.mermaid ?? obj.code ?? obj.diagram ?? obj.content ?? ""
-    ).trim();
-    obj.mermaid = rawMermaid
-      .replace(/^```(?:mermaid)?\s*/i, "")
-      .replace(/\s*```$/, "")
-      .trim();
+    );
+    obj.mermaid = sanitizeMermaidCode(rawMermaid);
     obj.title = obj.title ?? "概念图解";
   }
 

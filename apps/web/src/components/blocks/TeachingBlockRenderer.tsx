@@ -3,7 +3,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import katex from "katex";
 import "katex/dist/katex.min.css";
-import type { TeachingBlock } from "@studyos/protocol";
+import { sanitizeMermaidCode, type TeachingBlock } from "@studyos/protocol";
 import { useIsDarkMode } from "@/components/theme/ThemeProvider";
 
 const REMARK_PLUGINS = [remarkGfm];
@@ -253,6 +253,17 @@ function ChartView({
 }
 
 let lastMermaidTheme: "neutral" | "dark" | null = null;
+let mermaidRenderSeq = 0;
+let mermaidRenderQueue: Promise<unknown> = Promise.resolve();
+
+function enqueueMermaidRender<T>(task: () => Promise<T>): Promise<T> {
+  const next = mermaidRenderQueue.then(task, task);
+  mermaidRenderQueue = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
+}
 
 function DiagramView({
   title,
@@ -273,25 +284,27 @@ function DiagramView({
     let cancelled = false;
     async function renderDiagram() {
       try {
-        const mermaid = (await import("mermaid")).default;
-        const desiredTheme: "neutral" | "dark" = isDark ? "dark" : "neutral";
-        if (lastMermaidTheme !== desiredTheme) {
-          mermaid.initialize({
-            startOnLoad: false,
-            theme: desiredTheme,
-            securityLevel: "strict",
-            suppressErrorRendering: true,
-            flowchart: { useMaxWidth: true, htmlLabels: true },
-          });
-          lastMermaidTheme = desiredTheme;
+        const cleaned = sanitizeMermaidCode(code);
+        if (!cleaned) {
+          throw new Error("图表内容为空");
         }
-        const safeId = `mmd_${reactId.replace(/[^a-zA-Z0-9]/g, "")}_${Date.now()}`;
-        const cleaned = code
-          .trim()
-          .replace(/^```(?:mermaid)?\s*/i, "")
-          .replace(/\s*```$/, "")
-          .trim();
-        const { svg: renderedSvg } = await mermaid.render(safeId, cleaned);
+        const renderedSvg = await enqueueMermaidRender(async () => {
+          const mermaid = (await import("mermaid")).default;
+          const desiredTheme: "neutral" | "dark" = isDark ? "dark" : "neutral";
+          if (lastMermaidTheme !== desiredTheme) {
+            mermaid.initialize({
+              startOnLoad: false,
+              theme: desiredTheme,
+              securityLevel: "strict",
+              suppressErrorRendering: true,
+              flowchart: { useMaxWidth: true, htmlLabels: true },
+            });
+            lastMermaidTheme = desiredTheme;
+          }
+          const safeId = `mmd_${reactId.replace(/[^a-zA-Z0-9]/g, "")}_${++mermaidRenderSeq}`;
+          const { svg: outSvg } = await mermaid.render(safeId, cleaned);
+          return outSvg;
+        });
         if (!cancelled) {
           setSvg(renderedSvg);
           setRenderError(null);
@@ -332,6 +345,9 @@ function DiagramView({
       ) : renderError ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
           <p className="font-medium">图解渲染失败，已展示结构文本：</p>
+          <p className="mt-1 break-all font-mono text-[11px] text-amber-800/90 dark:text-amber-300/90">
+            原因：{renderError.split("\n")[0]}
+          </p>
           <pre className="mt-2 overflow-x-auto whitespace-pre-wrap font-mono text-[11px] text-[var(--text-primary)]">
             {code}
           </pre>

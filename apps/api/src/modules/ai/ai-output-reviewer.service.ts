@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { sanitizeMermaidCode, validateMermaidSyntax } from "@studyos/protocol";
 
 export type ReviewScene =
   | "classroom_opening"
@@ -66,7 +67,13 @@ const L2_SCENES = new Set<ReviewScene>([
 ]);
 
 function countQuestionMarks(text: string): number {
-  return (text.match(/[？?]/g) ?? []).length;
+  // Ignore question marks inside quoted speech/scenarios so a single real question
+  // quoting someone's dialogue (e.g. 「周六你没事吧？」...该问什么？) isn't misflagged.
+  const withoutQuotes = text
+    .replace(/「[^」]*」/g, "")
+    .replace(/“[^”]*”/g, "")
+    .replace(/"[^"]*"/g, "");
+  return (withoutQuotes.match(/[？?]/g) ?? []).length;
 }
 
 function getInteractivePromptText(block: Record<string, unknown>): string {
@@ -164,12 +171,17 @@ export class AiOutputReviewerService {
         }
 
         if (type === "diagram") {
-          const code = String(blk.mermaid ?? "").trim();
-          if (
-            !code ||
-            !/^(flowchart|graph|sequenceDiagram|stateDiagram)/i.test(code)
-          ) {
-            flags.push("diagram 的 mermaid 语法缺少合法图类型声明");
+          const rawCode = String(blk.mermaid ?? "").trim();
+          const sanitized = sanitizeMermaidCode(rawCode);
+          if (sanitized !== rawCode) {
+            blk.mermaid = sanitized;
+            flags.push("diagram 的 mermaid 语法已自动修复（引号/箭头格式）");
+          }
+          const validation = validateMermaidSyntax(sanitized);
+          if (!validation.valid) {
+            for (const err of validation.errors) {
+              flags.push(`diagram 语法校验失败：${err}`);
+            }
           }
         }
 
@@ -312,15 +324,16 @@ export class AiOutputReviewerService {
     invokeL2?: L2ReviewInvoker
   ): Promise<{ data: T; reviewed: boolean; patched: boolean; issues: string[] }> {
     const l1 = this.runL1Checks(draft, ctx);
+    const l1Modified = this.hasSnapshotChanged(draft, l1.data, ctx.scene);
 
     if (!this.isEnabled() || !invokeL2 || !L2_SCENES.has(ctx.scene)) {
-      if (l1.flags.length > 0) {
+      if (l1Modified) {
         this.logReviewDiff({
           scene: ctx.scene,
           context: ctx.contextSummary,
           stage: "L1",
           latencyMs: 0,
-          issues: l1.flags,
+          issues: l1.flags.length > 0 ? l1.flags : ["L1 规则自动规范化"],
           before: draft,
           after: l1.data,
         });
@@ -328,7 +341,7 @@ export class AiOutputReviewerService {
       return {
         data: l1.data,
         reviewed: false,
-        patched: l1.flags.length > 0,
+        patched: l1Modified,
         issues: l1.flags,
       };
     }
@@ -359,47 +372,56 @@ export class AiOutputReviewerService {
         : [];
 
       if (verdict?.passed !== false || !verdict.patched || typeof verdict.patched !== "object") {
-        if (l1.flags.length > 0) {
+        if (l1Modified) {
           this.logReviewDiff({
             scene: ctx.scene,
             context: ctx.contextSummary,
             stage: "L1",
             latencyMs,
-            issues: l1.flags,
+            issues: l1.flags.length > 0 ? l1.flags : ["L1 规则自动规范化"],
             before: draft,
             after: l1.data,
           });
         } else {
           this.logger.log(
-            `[AI-Review] scene=${ctx.scene} passed=true patched=false latencyMs=${latencyMs}`
+            `[AI-Review] scene=${ctx.scene} passed=true patched=false latencyMs=${latencyMs}${
+              l1.flags.length > 0 ? ` l1Warnings=${l1.flags.length}` : ""
+            }`
           );
         }
         return {
           data: l1.data,
           reviewed: true,
-          patched: l1.flags.length > 0,
+          patched: l1Modified,
           issues: [...l1.flags, ...issues],
         };
       }
 
       const merged = this.mergePatchedOutput(l1.data, verdict.patched, ctx);
       const postL1 = this.runL1Checks(merged, ctx);
+      const finalChanged = this.hasSnapshotChanged(draft, postL1.data, ctx.scene);
       const allIssues = [...l1.flags, ...issues];
 
-      this.logReviewDiff({
-        scene: ctx.scene,
-        context: ctx.contextSummary,
-        stage: l1.flags.length > 0 ? "L1+L2" : "L2",
-        latencyMs,
-        issues: allIssues,
-        before: draft,
-        after: postL1.data,
-      });
+      if (finalChanged) {
+        this.logReviewDiff({
+          scene: ctx.scene,
+          context: ctx.contextSummary,
+          stage: l1Modified ? "L1+L2" : "L2",
+          latencyMs,
+          issues: allIssues,
+          before: draft,
+          after: postL1.data,
+        });
+      } else {
+        this.logger.log(
+          `[AI-Review] scene=${ctx.scene} passed=true patched=false latencyMs=${latencyMs} note=l2_noop`
+        );
+      }
 
       return {
         data: postL1.data,
         reviewed: true,
-        patched: true,
+        patched: finalChanged,
         issues: allIssues,
       };
     } catch (err) {
@@ -409,13 +431,13 @@ export class AiOutputReviewerService {
           err instanceof Error ? err.message : String(err)
         }`
       );
-      if (l1.flags.length > 0) {
+      if (l1Modified) {
         this.logReviewDiff({
           scene: ctx.scene,
           context: ctx.contextSummary,
           stage: "L1",
           latencyMs,
-          issues: l1.flags,
+          issues: l1.flags.length > 0 ? l1.flags : ["L1 规则自动规范化"],
           before: draft,
           after: l1.data,
         });
@@ -423,7 +445,7 @@ export class AiOutputReviewerService {
       return {
         data: l1.data,
         reviewed: false,
-        patched: l1.flags.length > 0,
+        patched: l1Modified,
         issues: l1.flags,
       };
     }
@@ -453,6 +475,21 @@ export class AiOutputReviewerService {
       return { nodes: obj.nodes ?? [] };
     }
     return data;
+  }
+
+  private hasSnapshotChanged(
+    before: unknown,
+    after: unknown,
+    scene: ReviewScene
+  ): boolean {
+    try {
+      return (
+        JSON.stringify(this.extractReviewSnapshot(before, scene)) !==
+        JSON.stringify(this.extractReviewSnapshot(after, scene))
+      );
+    } catch {
+      return before !== after;
+    }
   }
 
   private safeSerialize(value: unknown, maxChars = 6000): string {
@@ -616,7 +653,7 @@ export class AiOutputReviewerService {
       classroom_turn: [
         "1. 提问清晰度（最高优先级）：检查 socratic_prompt / feynman_check / quiz / tap_choice——只问 1 个核心问题；前提清晰自洽，对比或二选一情境必须分清“情况一/情况二”，严禁自相矛盾或主语模糊；禁止“你懂了吗/你怎么看”类空泛追问。",
         "2. 例子恰当性（最高优先级）：检查 explanation / analogy / story_card 中的案例与比喻——必须贴合现实逻辑、与知识点本质准确对应，删除或重写生搬硬套、容易引起误解的牵强例子。",
-        "3. 题目与图表严谨性：quiz/tap_choice 选项必须互斥、无歧义；chart 仅展示合理有意义的数据，diagram 节点简洁且含中文/括号须加双引号。",
+        "3. 题目与图表严谨性：quiz/tap_choice 选项必须互斥、无歧义；chart 仅展示合理有意义的数据；diagram 必须保证 Mermaid 语法合法——双引号节点/边文本内严禁再出现英文双引号 \"（请改用中文引号「」），虚线带文字箭头仅用 -.->|\"说明\"| 或 -. \"说明\" .-，若 diagram 语法有误请直接原地修好。",
         "4. 严格约束：你【只能】在 patched 中返回 {\"blocks\": [...]}，必须保留原本没有问题的 explanation / story_card / analogy 等内容块（返回完整的 blocks 数组，严禁删掉正常内容块），且绝对不要修改 evaluation 或 summaryMarkdown。",
         "5. 克制微调：若原稿已经清晰恰当，直接返回 {\"passed\": true}，不要为了改而改。",
       ],
