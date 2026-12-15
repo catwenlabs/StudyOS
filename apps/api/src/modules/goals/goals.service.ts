@@ -152,12 +152,28 @@ export class GoalsService {
         },
       });
 
+      const lastTutorMsg = [...input.history]
+        .reverse()
+        .find((h) => h.role === "tutor");
+      const lastLearnerMsg = [...input.history]
+        .reverse()
+        .find((h) => h.role === "learner");
+      const lastTurnAskedIdentity = Boolean(
+        lastTutorMsg && /职业|专业|身份|做什么工作/.test(lastTutorMsg.text)
+      );
+
       let profileUpdated: { identity: string | null; backgroundBio: string | null } | null =
         null;
-      const extractedIdentity = this.sanitizeExtractedProfileField(
+      let extractedIdentity = this.sanitizeExtractedProfileField(
         data.extractedIdentity,
         60
       );
+      if (!extractedIdentity && !hasIdentity && lastTurnAskedIdentity && lastLearnerMsg) {
+        extractedIdentity = this.sanitizeExtractedProfileField(
+          lastLearnerMsg.text.replace(/暂不填写[，,]?跳过/, ""),
+          60
+        );
+      }
       const extractedBio = this.sanitizeExtractedProfileField(
         data.extractedBackgroundBio,
         200
@@ -181,7 +197,44 @@ export class GoalsService {
         };
       }
 
-      const ready = mustFinishNow ? true : Boolean(data.readyToDesign);
+      const alreadyAskedIdentity = input.history.some(
+        (h) =>
+          h.role === "tutor" &&
+          /职业|专业|身份|做什么工作/.test(h.text)
+      );
+      const userSkippedIdentity = input.history.some(
+        (h) =>
+          h.role === "learner" &&
+          /跳过|暂不填写|不想说|保密/.test(h.text)
+      );
+
+      // 兜底：如果用户还没填身份、本轮也没提取到、且此前还没问过，强制引导问一次（不依赖 LLM 自觉）
+      const needForceAskIdentity =
+        !hasIdentity &&
+        !profileUpdated?.identity &&
+        !alreadyAskedIdentity &&
+        !userSkippedIdentity &&
+        learnerTurns >= 1;
+
+      const llmReady = mustFinishNow ? true : Boolean(data.readyToDesign);
+      if (needForceAskIdentity && llmReady) {
+        return {
+          readyToDesign: false,
+          tutorMessage:
+            "了解你的基础啦！顺便问一下，你平时主要做什么工作或学什么专业？告诉我后，后面课程里举例子会更贴近你的日常场景（也可以直接跳过）。",
+          quickChoices: [
+            "软件 / 互联网开发",
+            "产品 / 运营 / 设计",
+            "在校学生",
+            "暂不填写，跳过",
+          ],
+          diagnosticContext: null,
+          foundationSummary: null,
+          profileUpdated: null,
+        };
+      }
+
+      const ready = llmReady;
       const foundationSummary = data.foundationSummary?.trim() || null;
       let directive = data.teachingStyleDirective?.trim() || "";
       if (ready && data.isWeakFoundation && !/口语化|生活化/.test(directive)) {
