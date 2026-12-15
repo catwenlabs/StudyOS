@@ -73,11 +73,39 @@ export const ChartBlockSchema = z.object({
   caption: z.string().optional(),
 });
 
+export const DiagramNodeKindSchema = z.enum([
+  "default",
+  "start",
+  "end",
+  "decision",
+  "highlight",
+]);
+export type DiagramNodeKind = z.infer<typeof DiagramNodeKindSchema>;
+
+export const DiagramNodeSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  sublabel: z.string().optional(),
+  kind: DiagramNodeKindSchema.optional(),
+});
+export type DiagramNode = z.infer<typeof DiagramNodeSchema>;
+
+export const DiagramEdgeSchema = z.object({
+  from: z.string().min(1),
+  to: z.string().min(1),
+  label: z.string().optional(),
+  style: z.enum(["solid", "dashed"]).optional(),
+});
+export type DiagramEdge = z.infer<typeof DiagramEdgeSchema>;
+
 export const DiagramBlockSchema = z.object({
   id: z.string(),
   type: z.literal("diagram"),
   title: z.string(),
-  mermaid: z.string().min(1),
+  direction: z.enum(["TB", "LR"]).optional(),
+  nodes: z.array(DiagramNodeSchema).optional(),
+  edges: z.array(DiagramEdgeSchema).optional(),
+  mermaid: z.string().optional(),
   caption: z.string().optional(),
 });
 

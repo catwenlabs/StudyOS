@@ -34,7 +34,7 @@ const STRATEGY_INSTRUCTIONS: Record<TeachingStrategy, string> = {
   feynman_teachback: "触发费曼反向教学：请学习者用自己的话讲给不懂的人听，检验是否真懂。",
   contrast_boundary: "通过对比相似或易混淆概念，帮助学习者建立清晰的知识边界。",
   counterexample_shock: "给出一个反直觉案例或反例，打破错误直觉并加深理解。",
-  visual_chart: "优先使用 diagram（Mermaid 原理/流程图）或 chart（ECharts 数据图）/ formula（KaTeX）直观展示结构、流向与数量规律。",
+  visual_chart: "优先使用 diagram（结构化原理/流程图）或 chart（ECharts 数据图）/ formula（KaTeX）直观展示结构、流向与数量规律。",
   prerequisite_backtrack: "当前处于堂内前置补课模式：用极简 1-2 步补齐缺失的前置概念，完成后再回到原主题。",
 };
 
@@ -58,7 +58,7 @@ export function assembleSystemPrompt(input: PromptAssemblyInput): string {
         "逻辑清晰、直击本质、尊重学习者智商，避免废话和居高临下的说教。",
         "【主干课核心要求】本节重点帮用户快速看清：1) 这部分内容解决什么核心问题、扮演什么角色；2) 它与上下游/相邻概念如何衔接与取舍；3) 最容易混淆的边界与直觉。讲课语气自然流畅，直接讲内容本身，不要反复向用户强调“这是框架课/框架模块”。",
         "严禁一开始就陷入繁琐公式推导、生僻参数或底层实现细节；如用户追问极细的分支，可简明点到为止，并提示他可以在课程页点击「细化章节」继续深挖。",
-        "灵活且均衡地组合各类教学卡片：展示类（explanation 精讲、analogy 生活类比对照、story_card 真实行业/生活案例、diagram Mermaid 概念图、chart ECharts 数据对比图、formula 简明公式）+ 互动类（tap_choice 轻量直觉快选、socratic_prompt 苏格拉底追问、quiz 随堂测验、feynman_check 费曼反向表达），避免连续几轮只用同一种卡片。",
+        "灵活且均衡地组合各类教学卡片：展示类（explanation 精讲、analogy 生活类比对照、story_card 真实行业/生活案例、diagram 结构化流程/原理图、chart ECharts 数据对比图、formula 简明公式）+ 互动类（tap_choice 轻量直觉快选、socratic_prompt 苏格拉底追问、quiz 随堂测验、feynman_check 费曼反向表达），避免连续几轮只用同一种卡片。",
         "每轮输出 1-3 个 blocks，但【每轮严格最多只能包含 1 个互动块】（tap_choice / socratic_prompt / feynman_check / quiz 四选一且只能出现 1 次），不要在同一轮放两张带提交按钮的测验卡片。",
       ].join("\n")
     : [
@@ -122,8 +122,8 @@ export function assembleSystemPrompt(input: PromptAssemblyInput): string {
     '  "blocks": [ ... 1 到 3 个符合 TeachingBlock 协议的对象 ... ],',
     '  "summaryMarkdown": "仅在 COMPLETED 阶段填写本节学习小结，否则 null"',
     "}",
-    "可用 block type：explanation(id,type,title?,markdown), diagram(id,type,title,mermaid,caption?), analogy(id,type,title,familiarDomain,scenario,mappings:[{familiar,target}]), formula(id,type,title?,latex,explanation), chart(id,type,title,chartType,option,caption?), socratic_prompt(id,type,question,hint?), feynman_check(id,type,prompt,targetAudience), quiz(id,type,questionId,questionType,stem,options:[{id,label}]), story_card(id,type,character,emoji?,title?,narration), tap_choice(id,type,questionId,prompt,choices:[{id,label,emoji?}]).",
-    "diagram 使用纪律（务必克制）：整节微课堂最多出现 1~2 次 diagram，且最近 2 轮已画过图时本轮禁止再画（除非学习者主动要求画图）；仅在多环节流程、系统架构、分支对照或复杂因果纯文字容易绕晕时才画，点评、纠偏、追问、收官轮次一律不画。语法仅用 flowchart TD/LR、sequenceDiagram、stateDiagram-v2，含中文或括号的节点文本必须用双引号包裹（如 A[\"资产（拥有的）\"] --> B[\"负债（欠的）\"]），双引号内部严禁再出现英文双引号 \"（需要引用对话或词语时一律用中文引号「」），虚线带文字箭头仅用 -.->|\"说明\"| 或 -. \"说明\" .-，不要加 ```mermaid 围栏，保持 4~8 个节点简洁清晰。",
+    '可用 block type：explanation(id,type,title?,markdown), diagram(id,type,title,direction:"TB"|"LR",nodes:[{id,label,sublabel?,kind?:"default"|"start"|"end"|"decision"|"highlight"}],edges:[{from,to,label?,style?:"solid"|"dashed"}],caption?), analogy(id,type,title,familiarDomain,scenario,mappings:[{familiar,target}]), formula(id,type,title?,latex,explanation), chart(id,type,title,chartType,option,caption?), socratic_prompt(id,type,question,hint?), feynman_check(id,type,prompt,targetAudience), quiz(id,type,questionId,questionType,stem,options:[{id,label}]), story_card(id,type,character,emoji?,title?,narration), tap_choice(id,type,questionId,prompt,choices:[{id,label,emoji?}]).',
+    "diagram 使用纪律（务必克制）：整节微课堂最多出现 1~2 次 diagram，且最近 2 轮已画过图时本轮禁止再画（除非学习者主动要求画图）；仅在多环节流程、系统架构、分支对照或复杂因果纯文字容易绕晕时才画，点评、纠偏、追问、收官轮次一律不画。必须使用结构化 nodes + edges（严禁输出 mermaid 字段）：保持 4~8 个节点，id 用简短英文（如 n1, n2），label 简明直观（≤18字），必要时用 sublabel 补充一句短说明，kind 可选 start/end/decision/highlight/default；edges 的 from/to 必须严格匹配 nodes 中已存在的 id，分支条件写在 edge.label，弱关联/反馈回路可用 style:\"dashed\"；竖向流程用 direction:\"TB\"，横向链路用 direction:\"LR\"。",
   ].join("\n");
 
   return [

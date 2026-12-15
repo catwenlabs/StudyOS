@@ -171,16 +171,52 @@ export class AiOutputReviewerService {
         }
 
         if (type === "diagram") {
-          const rawCode = String(blk.mermaid ?? "").trim();
-          const sanitized = sanitizeMermaidCode(rawCode);
-          if (sanitized !== rawCode) {
-            blk.mermaid = sanitized;
-            flags.push("diagram 的 mermaid 语法已自动修复（引号/箭头格式）");
-          }
-          const validation = validateMermaidSyntax(sanitized);
-          if (!validation.valid) {
-            for (const err of validation.errors) {
-              flags.push(`diagram 语法校验失败：${err}`);
+          if (Array.isArray(blk.nodes) && blk.nodes.length > 0) {
+            const seenIds = new Set<string>();
+            const cleanedNodes: Record<string, unknown>[] = [];
+            for (const rawNode of blk.nodes) {
+              if (!rawNode || typeof rawNode !== "object") continue;
+              const n = rawNode as Record<string, unknown>;
+              const id = String(n.id ?? "").trim();
+              const label = String(n.label ?? n.title ?? n.text ?? "").trim();
+              if (!id || !label || seenIds.has(id)) continue;
+              seenIds.add(id);
+              cleanedNodes.push({ ...n, id, label });
+            }
+            const rawEdges = Array.isArray(blk.edges) ? blk.edges : [];
+            const cleanedEdges: Record<string, unknown>[] = [];
+            let droppedEdges = 0;
+            for (const rawEdge of rawEdges) {
+              if (!rawEdge || typeof rawEdge !== "object") continue;
+              const e = rawEdge as Record<string, unknown>;
+              const from = String(e.from ?? e.source ?? "").trim();
+              const to = String(e.to ?? e.target ?? "").trim();
+              if (!from || !to || !seenIds.has(from) || !seenIds.has(to)) {
+                droppedEdges += 1;
+                continue;
+              }
+              cleanedEdges.push({ ...e, from, to });
+            }
+            if (cleanedNodes.length !== blk.nodes.length || droppedEdges > 0) {
+              blk.nodes = cleanedNodes;
+              blk.edges = cleanedEdges;
+              flags.push("diagram 已自动清理重复节点或无效悬空连线");
+            }
+            if (cleanedNodes.length < 2) {
+              flags.push("diagram 结构化节点少于 2 个，缺乏图解信息量");
+            }
+          } else {
+            const rawCode = String(blk.mermaid ?? "").trim();
+            const sanitized = sanitizeMermaidCode(rawCode);
+            if (sanitized !== rawCode) {
+              blk.mermaid = sanitized;
+              flags.push("diagram 的 mermaid 语法已自动修复（引号/箭头格式）");
+            }
+            const validation = validateMermaidSyntax(sanitized);
+            if (!validation.valid) {
+              for (const err of validation.errors) {
+                flags.push(`diagram 语法校验失败：${err}`);
+              }
             }
           }
         }
@@ -653,7 +689,7 @@ export class AiOutputReviewerService {
       classroom_turn: [
         "1. 提问清晰度（最高优先级）：检查 socratic_prompt / feynman_check / quiz / tap_choice——只问 1 个核心问题；前提清晰自洽，对比或二选一情境必须分清“情况一/情况二”，严禁自相矛盾或主语模糊；禁止“你懂了吗/你怎么看”类空泛追问。",
         "2. 例子恰当性（最高优先级）：检查 explanation / analogy / story_card 中的案例与比喻——必须贴合现实逻辑、与知识点本质准确对应，删除或重写生搬硬套、容易引起误解的牵强例子。",
-        "3. 题目与图表严谨性：quiz/tap_choice 选项必须互斥、无歧义；chart 仅展示合理有意义的数据；diagram 必须保证 Mermaid 语法合法——双引号节点/边文本内严禁再出现英文双引号 \"（请改用中文引号「」），虚线带文字箭头仅用 -.->|\"说明\"| 或 -. \"说明\" .-，若 diagram 语法有误请直接原地修好。",
+        "3. 题目与图表严谨性：quiz/tap_choice 选项必须互斥、无歧义；chart 仅展示合理有意义的数据；diagram 必须使用结构化 nodes + edges（4~8 个简洁节点，edges 的 from/to 严格匹配 nodes 中的 id，严禁输出 mermaid 文本），若存在悬空连线或空节点请直接原地修好。",
         "4. 严格约束：你【只能】在 patched 中返回 {\"blocks\": [...]}，必须保留原本没有问题的 explanation / story_card / analogy 等内容块（返回完整的 blocks 数组，严禁删掉正常内容块），且绝对不要修改 evaluation 或 summaryMarkdown。",
         "5. 克制微调：若原稿已经清晰恰当，直接返回 {\"passed\": true}，不要为了改而改。",
       ],

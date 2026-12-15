@@ -37,7 +37,7 @@ const BLOCK_LABELS: Record<AnyBlockType, string> = {
   explanation: "explanation（文字精讲）",
   analogy: "analogy（生活类比对照卡）",
   story_card: "story_card（真实案例/情境故事卡）",
-  diagram: "diagram（Mermaid 流程/结构图）",
+  diagram: "diagram（结构化流程/原理图）",
   chart: "chart（ECharts 数据趋势/对比图）",
   formula: "formula（KaTeX 核心公式卡）",
   tap_choice: "tap_choice（轻量直觉快选卡）",

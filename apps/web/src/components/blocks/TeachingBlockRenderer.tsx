@@ -5,6 +5,7 @@ import katex from "katex";
 import "katex/dist/katex.min.css";
 import { sanitizeMermaidCode, type TeachingBlock } from "@studyos/protocol";
 import { useIsDarkMode } from "@/components/theme/ThemeProvider";
+import { FlowDiagramCard } from "./FlowDiagramCard";
 
 const REMARK_PLUGINS = [remarkGfm];
 
@@ -451,10 +452,21 @@ export const TeachingBlockRenderer = memo(function TeachingBlockRenderer({
       );
 
     case "diagram":
+      if (block.nodes && block.nodes.length > 0) {
+        return (
+          <FlowDiagramCard
+            title={block.title}
+            direction={block.direction}
+            nodes={block.nodes}
+            edges={block.edges}
+            caption={block.caption}
+          />
+        );
+      }
       return (
         <DiagramView
           title={block.title}
-          code={block.mermaid}
+          code={block.mermaid ?? ""}
           caption={block.caption}
         />
       );

@@ -132,11 +132,60 @@ function normalizeRawBlock(raw: Record<string, unknown>): Record<string, unknown
       obj.mappings = [];
     }
   } else if (obj.type === "diagram") {
-    const rawMermaid = String(
-      obj.mermaid ?? obj.code ?? obj.diagram ?? obj.content ?? ""
-    );
-    obj.mermaid = sanitizeMermaidCode(rawMermaid);
     obj.title = obj.title ?? "概念图解";
+    const validKinds = new Set(["default", "start", "end", "decision", "highlight"]);
+    if (Array.isArray(obj.nodes) && obj.nodes.length > 0) {
+      const seenIds = new Set<string>();
+      const normalizedNodes = obj.nodes
+        .map((rawNode, idx) => {
+          if (!rawNode || typeof rawNode !== "object") return null;
+          const n = rawNode as Record<string, unknown>;
+          const id = String(n.id ?? `n${idx + 1}`).trim();
+          const label = String(n.label ?? n.title ?? n.text ?? n.name ?? "").trim();
+          if (!id || !label || seenIds.has(id)) return null;
+          seenIds.add(id);
+          const sublabel = n.sublabel ? String(n.sublabel).trim() : undefined;
+          const rawKind = typeof n.kind === "string" ? n.kind.trim().toLowerCase() : undefined;
+          const kind = rawKind && validKinds.has(rawKind) ? rawKind : undefined;
+          return {
+            id,
+            label,
+            ...(sublabel ? { sublabel } : {}),
+            ...(kind ? { kind } : {}),
+          };
+        })
+        .filter((n): n is NonNullable<typeof n> => Boolean(n));
+
+      const rawEdges = Array.isArray(obj.edges) ? obj.edges : [];
+      const normalizedEdges = rawEdges
+        .map((rawEdge) => {
+          if (!rawEdge || typeof rawEdge !== "object") return null;
+          const e = rawEdge as Record<string, unknown>;
+          const from = String(e.from ?? e.source ?? "").trim();
+          const to = String(e.to ?? e.target ?? "").trim();
+          if (!from || !to || !seenIds.has(from) || !seenIds.has(to)) return null;
+          const label = e.label ? String(e.label).trim() : undefined;
+          const style = e.style === "dashed" ? "dashed" : e.style === "solid" ? "solid" : undefined;
+          return {
+            from,
+            to,
+            ...(label ? { label } : {}),
+            ...(style ? { style } : {}),
+          };
+        })
+        .filter((e): e is NonNullable<typeof e> => Boolean(e));
+
+      const rawDir = typeof obj.direction === "string" ? obj.direction.toUpperCase() : "";
+      obj.direction = rawDir === "LR" ? "LR" : "TB";
+      obj.nodes = normalizedNodes;
+      obj.edges = normalizedEdges;
+      delete obj.mermaid;
+    } else {
+      const rawMermaid = String(
+        obj.mermaid ?? obj.code ?? obj.diagram ?? obj.content ?? ""
+      );
+      obj.mermaid = sanitizeMermaidCode(rawMermaid);
+    }
   }
 
   return obj;
@@ -157,6 +206,13 @@ function sanitizeBlocks(
     const normalized = normalizeRawBlock(item as Record<string, unknown>);
     const parsed = TeachingBlockSchema.safeParse(normalized);
     if (parsed.success) {
+      if (
+        parsed.data.type === "diagram" &&
+        (!parsed.data.nodes || parsed.data.nodes.length === 0) &&
+        !parsed.data.mermaid?.trim()
+      ) {
+        continue;
+      }
       if (INTERACTIVE_TYPES.has(parsed.data.type)) {
         if (hasInteractive) {
           // Allow at most 1 interactive block per turn so multiple submit buttons never conflict
