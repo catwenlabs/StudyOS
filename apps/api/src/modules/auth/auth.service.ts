@@ -260,6 +260,8 @@ export class AuthService {
     avatar: string;
     ageBand: AgeBand;
     uiTheme: UiTheme;
+    identity: string | null;
+    backgroundBio: string | null;
     isDefault: boolean;
     createdAt: Date;
   }): LearnerProfileDto {
@@ -270,6 +272,8 @@ export class AuthService {
       avatar: profile.avatar,
       ageBand: profile.ageBand,
       uiTheme: profile.uiTheme,
+      identity: profile.identity ?? null,
+      backgroundBio: profile.backgroundBio ?? null,
       isDefault: profile.isDefault,
       createdAt: profile.createdAt.toISOString(),
     };

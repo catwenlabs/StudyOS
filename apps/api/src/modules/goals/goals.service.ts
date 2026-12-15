@@ -75,17 +75,31 @@ export class GoalsService {
       .map((g) => this.toGoalSummary(g));
   }
 
+  private sanitizeExtractedProfileField(
+    raw: string | null | undefined,
+    maxLen: number
+  ): string | null {
+    const trimmed = raw?.trim();
+    if (!trimmed) return null;
+    if (/^(跳过|暂不填写|不想说|保密|无|暂无|没有|null|none)$/i.test(trimmed)) {
+      return null;
+    }
+    return trimmed.slice(0, maxLen);
+  }
+
   async diagnoseCourse(
     accountId: string,
     profileId: string,
     input: DiagnoseCourseRequest
   ): Promise<DiagnoseCourseResponse> {
-    await this.prisma.learnerProfile.findUniqueOrThrow({
+    const profile = await this.prisma.learnerProfile.findUniqueOrThrow({
       where: { id: profileId },
-      select: { id: true },
+      select: { id: true, name: true, identity: true, backgroundBio: true },
     });
+    const hasIdentity = Boolean(profile.identity?.trim());
     const learnerTurns = input.history.filter((h) => h.role === "learner").length;
-    const mustFinishNow = learnerTurns >= 2;
+    // 未填身份时允许最多 3 轮（摸底基础 + 顺手引导填身份），已填时保持最多 2 轮
+    const mustFinishNow = hasIdentity ? learnerTurns >= 2 : learnerTurns >= 3;
 
     try {
       const { data } = await this.ai.chatJson<{
@@ -95,6 +109,8 @@ export class GoalsService {
         foundationSummary?: string | null;
         isWeakFoundation?: boolean;
         teachingStyleDirective?: string | null;
+        extractedIdentity?: string | null;
+        extractedBackgroundBio?: string | null;
       }>({
         accountId,
         tier: "fast",
@@ -102,15 +118,24 @@ export class GoalsService {
         fastInteractive: true,
         systemPrompt: [
           "你是 StudyOS 的课前摸底导师。StudyOS 默认帮助成年人快速建立陌生领域的「大而全核心知识框架」，不一开始陷入繁琐细节（细节留待后续章节细化）。",
-          "你的目标是在 1~2 轮轻松对话内摸清学习者对该领域的熟悉程度与关注视角，以便定制最合适的全景框架与讲解风格。",
+          "你的目标是在简短轻松的对话内摸清学习者对该领域的熟悉程度与关注视角，以便定制最合适的全景框架与讲解风格。",
           "不要让用户选「初级/中级/高级」这种冷冰冰的档位，而是用自然、直击要害的问题来聊，并提供 3~4 个快捷回复选项（用户也可以自己打字）。",
           "【核心原则】如果从对话中判断用户对该领域完全陌生或基础较薄弱，必须在 teachingStyleDirective 中明确要求：全程尽量使用口语化、生活化的表达与熟悉行业类比，先建立全局直觉和模块边界，严禁一上来堆砌晦涩术语和复杂公式。",
+          hasIdentity
+            ? `【已知学习者资料】该学习者已填写身份/背景：${profile.identity}${profile.backgroundBio ? `（${profile.backgroundBio}）` : ""}。请勿重复询问职业或身份，直接结合该视角自然摸底课程基础即可。`
+            : "【引导补充身份资料】当前学习者尚未填写「身份/职业或专业背景」。为了让后续课程里的例子和类比更贴近对方日常，请在摸底对话中自然顺嘴问 1 次（例如在问完课程基础后顺带问一句：“顺便问一下，你平时做什么工作或学什么专业？告诉我后，后面举例子会更贴近你的日常场景，也可以直接跳过～”），并提供 3~4 个常见快捷选项（如“软件/互联网开发”“产品/运营/设计”“在校学生”“暂不填写，直接跳过”）。若用户已在对话中透露了身份或明确选择跳过，请勿再追问。",
+          "【身份提取】只要用户在对话中提到了自己的身份/职业/专业（如“前端开发”“大三金融专业”“餐饮店主”），请在 extractedIdentity 中提炼为简短称呼（≤30字）；如果顺带提到了具体工作/学习场景或偏好，可在 extractedBackgroundBio 中精炼总结（≤120字）；若用户未提及或选择跳过，必须填 null。",
           mustFinishNow
-            ? "当前已经聊完 2 轮，你【必须】把 readyToDesign 设为 true，并给出 foundationSummary 和 teachingStyleDirective。"
-            : "如果第 1 轮回答已经非常明确（例如明确说明完全零基础或已有背景），也可以直接把 readyToDesign 设为 true；否则最多再追问 1 个聚焦视角的问题。",
-          '严格返回 JSON：{ "readyToDesign": true/false, "tutorMessage": "发给用户的简短自然回复（50-100字）", "quickChoices": ["快捷选项1", "快捷选项2", "快捷选项3"], "foundationSummary": "readyToDesign为true时总结学习者基础，否则null", "isWeakFoundation": true/false, "teachingStyleDirective": "readyToDesign为true时写给框架设计和课堂导师的教学风格指令，否则null" }',
+            ? `当前已经聊完 ${learnerTurns} 轮，你【必须】把 readyToDesign 设为 true，并给出 foundationSummary 和 teachingStyleDirective。`
+            : hasIdentity
+              ? "如果第 1 轮回答已经非常明确（例如明确说明完全零基础或已有背景），也可以直接把 readyToDesign 设为 true；否则最多再追问 1 个聚焦视角的问题。"
+              : "如果用户已经既说清了课程基础，又提供了身份（或明确跳过），就可以把 readyToDesign 设为 true；如果还没问过身份，请先温和顺带问一句身份再结束摸底。",
+          '严格返回 JSON：{ "readyToDesign": true/false, "tutorMessage": "发给用户的简短自然回复（50-100字）", "quickChoices": ["快捷选项1", "快捷选项2", "快捷选项3"], "foundationSummary": "readyToDesign为true时总结学习者基础，否则null", "isWeakFoundation": true/false, "teachingStyleDirective": "readyToDesign为true时写给框架设计和课堂导师的教学风格指令，否则null", "extractedIdentity": "从对话中提取的学习者简短身份/职业/专业，未提及或跳过则null", "extractedBackgroundBio": "从对话中提取的一句话背景补充，无则null" }',
         ].join("\n"),
         userPrompt: [
+          `学习者昵称：${profile.name}`,
+          profile.identity ? `已知身份/职业：${profile.identity}` : "已知身份/职业：暂未填写",
+          profile.backgroundBio ? `已知背景补充：${profile.backgroundBio}` : "",
           `学习者想学的主题：${input.title}`,
           input.objective ? `补充目标：${input.objective}` : "",
           input.history.length > 0
@@ -123,9 +148,38 @@ export class GoalsService {
           .join("\n"),
         review: {
           scene: "course_diagnose",
-          contextSummary: `课前摸底主题：${input.title}${input.objective ? `；目标：${input.objective}` : ""}；已进行 ${learnerTurns} 轮`,
+          contextSummary: `课前摸底主题：${input.title}${input.objective ? `；目标：${input.objective}` : ""}；已进行 ${learnerTurns} 轮；是否已填身份：${hasIdentity ? "是" : "否"}`,
         },
       });
+
+      let profileUpdated: { identity: string | null; backgroundBio: string | null } | null =
+        null;
+      const extractedIdentity = this.sanitizeExtractedProfileField(
+        data.extractedIdentity,
+        60
+      );
+      const extractedBio = this.sanitizeExtractedProfileField(
+        data.extractedBackgroundBio,
+        200
+      );
+      if (
+        (extractedIdentity && extractedIdentity !== profile.identity) ||
+        (extractedBio && extractedBio !== profile.backgroundBio)
+      ) {
+        const nextIdentity = extractedIdentity ?? profile.identity ?? null;
+        const nextBio = extractedBio ?? profile.backgroundBio ?? null;
+        await this.prisma.learnerProfile.update({
+          where: { id: profileId },
+          data: {
+            identity: nextIdentity,
+            backgroundBio: nextBio,
+          },
+        });
+        profileUpdated = {
+          identity: nextIdentity,
+          backgroundBio: nextBio,
+        };
+      }
 
       const ready = mustFinishNow ? true : Boolean(data.readyToDesign);
       const foundationSummary = data.foundationSummary?.trim() || null;
@@ -157,6 +211,7 @@ export class GoalsService {
             : [],
         diagnosticContext,
         foundationSummary,
+        profileUpdated,
       };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -176,10 +231,49 @@ export class GoalsService {
           ],
           diagnosticContext: null,
           foundationSummary: null,
+          profileUpdated: null,
         };
       }
-      const lastMsg = input.history[input.history.length - 1]?.text ?? "";
-      const weak = /零基础|忘光|没接触|薄弱|不太懂/.test(lastMsg);
+      if (!hasIdentity && learnerTurns === 1) {
+        return {
+          readyToDesign: false,
+          tutorMessage:
+            "收到！顺便问一下，你平时主要做什么工作或学什么专业？告诉我后，后面举例子会更贴近你的日常场景（也可以直接跳过）。",
+          quickChoices: [
+            "软件 / 互联网开发",
+            "产品 / 运营 / 设计",
+            "在校学生",
+            "暂不填写，跳过",
+          ],
+          diagnosticContext: null,
+          foundationSummary: null,
+          profileUpdated: null,
+        };
+      }
+
+      let profileUpdated: { identity: string | null; backgroundBio: string | null } | null =
+        null;
+      if (!hasIdentity && learnerTurns >= 2) {
+        const identityMsg = input.history[input.history.length - 1]?.text ?? "";
+        const cleanedIdentity = this.sanitizeExtractedProfileField(
+          identityMsg.replace(/暂不填写[，,]?跳过/, ""),
+          60
+        );
+        if (cleanedIdentity) {
+          await this.prisma.learnerProfile.update({
+            where: { id: profileId },
+            data: { identity: cleanedIdentity },
+          });
+          profileUpdated = {
+            identity: cleanedIdentity,
+            backgroundBio: profile.backgroundBio ?? null,
+          };
+        }
+      }
+
+      const firstLearnerMsg =
+        input.history.find((h) => h.role === "learner")?.text ?? "";
+      const weak = /零基础|忘光|没接触|薄弱|不太懂/.test(firstLearnerMsg);
       return {
         readyToDesign: true,
         tutorMessage: weak
@@ -190,6 +284,7 @@ export class GoalsService {
         diagnosticContext: weak
           ? "学习者基础：零基础或基础较薄弱。\n教学风格要求：全程尽量使用口语化、生活化的表达与日常案例，避免一上来抛复杂公式和晦涩术语。"
           : "学习者基础：有一定基础。\n教学风格要求：跳过纯扫盲，直击核心机制与真实案例。",
+        profileUpdated,
       };
     }
   }
@@ -199,9 +294,9 @@ export class GoalsService {
     profileId: string,
     input: CreateGoalRequest
   ): Promise<LearningGraphDto> {
-    await this.prisma.learnerProfile.findUniqueOrThrow({
+    const profile = await this.prisma.learnerProfile.findUniqueOrThrow({
       where: { id: profileId },
-      select: { id: true },
+      select: { id: true, identity: true, backgroundBio: true },
     });
 
     // Cross-goal lightweight reuse: read learner's previously mastered nodes
@@ -221,6 +316,8 @@ export class GoalsService {
       objective: input.objective?.trim(),
       targetLevel: input.targetLevel?.trim(),
       diagnosticContext: input.diagnosticContext?.trim(),
+      learnerIdentity: profile.identity,
+      learnerBackgroundBio: profile.backgroundBio,
       priorMasteredTitles,
     });
 
@@ -336,6 +433,11 @@ export class GoalsService {
       .filter((n) => !n.parentNodeId)
       .map((n) => n.title);
 
+    const profile = await this.prisma.learnerProfile.findUnique({
+      where: { id: profileId },
+      select: { identity: true, backgroundBio: true },
+    });
+
     // Generate & review the new syllabus BEFORE touching existing DB records
     const generated = await this.designCourseSyllabus({
       accountId,
@@ -343,6 +445,8 @@ export class GoalsService {
       objective: goal.objective,
       targetLevel: goal.targetLevel,
       diagnosticContext: goal.diagnosticContext ?? undefined,
+      learnerIdentity: profile?.identity,
+      learnerBackgroundBio: profile?.backgroundBio,
       priorMasteredTitles,
       previousLessonTitles,
       regenerateFeedback: input.feedback?.trim() || undefined,
@@ -645,6 +749,8 @@ export class GoalsService {
     objective?: string;
     targetLevel?: string;
     diagnosticContext?: string;
+    learnerIdentity?: string | null;
+    learnerBackgroundBio?: string | null;
     priorMasteredTitles: string[];
     previousLessonTitles?: string[];
     regenerateFeedback?: string;
@@ -671,6 +777,9 @@ export class GoalsService {
           input.targetLevel ? `期望达到水平：${input.targetLevel}` : "",
           input.diagnosticContext
             ? `【课前摸底结论（请据此调整切入视角与语言通俗度，但绝不要降低核心概念的含金量）】\n${input.diagnosticContext}`
+            : "",
+          input.learnerIdentity || input.learnerBackgroundBio
+            ? `学习者身份背景：${input.learnerIdentity || "未指定"}${input.learnerBackgroundBio ? `（${input.learnerBackgroundBio}）` : ""}（课程简介中的场景举例可适当贴合该视角，但绝不强行硬凑，也不要改变学科核心脉络）`
             : "",
           input.priorMasteredTitles.length
             ? `学习者此前在其他主题已掌握的内容（可直接衔接、减少重复铺垫）：${input.priorMasteredTitles.join("、")}`

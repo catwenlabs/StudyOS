@@ -7,6 +7,15 @@ import { profilesQueryOptions, queryKeys } from "@/lib/queryClient";
 
 const AVATARS = ["🎓", "🧑‍💻", "🧠", "🧭", "🚀", "🌟", "📚", "💼"];
 
+const IDENTITY_PRESETS = [
+  "软件工程师",
+  "产品经理",
+  "设计师",
+  "运营 / 市场",
+  "高校学生",
+  "创业者 / 管理者",
+];
+
 const AGE_LABELS: Record<AgeBand, string> = {
   EARLY_CHILDHOOD: "成人学习者",
   CHILD: "成人学习者",
@@ -26,6 +35,8 @@ export function ProfilesPage() {
   const [name, setName] = useState("");
   const [avatar, setAvatar] = useState("🎓");
   const [ageBand, setAgeBand] = useState<AgeBand>("YOUNG_ADULT");
+  const [identity, setIdentity] = useState("");
+  const [backgroundBio, setBackgroundBio] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,6 +51,8 @@ export function ProfilesPage() {
     setName("");
     setAvatar("🎓");
     setAgeBand("YOUNG_ADULT");
+    setIdentity("");
+    setBackgroundBio("");
     setError(null);
     setShowForm(true);
   }
@@ -53,6 +66,8 @@ export function ProfilesPage() {
         ? "YOUNG_ADULT"
         : profile.ageBand
     );
+    setIdentity(profile.identity ?? "");
+    setBackgroundBio(profile.backgroundBio ?? "");
     setError(null);
     setShowForm(true);
   }
@@ -72,6 +87,8 @@ export function ProfilesPage() {
           name: trimmedName,
           avatar,
           ageBand,
+          identity: identity.trim() || null,
+          backgroundBio: backgroundBio.trim() || null,
         });
         queryClient.setQueryData<LearnerProfileDto[]>(queryKeys.profiles, (prev) =>
           (prev ?? []).map((p) => (p.id === updated.id ? updated : p))
@@ -81,6 +98,8 @@ export function ProfilesPage() {
           name: trimmedName,
           avatar,
           ageBand,
+          identity: identity.trim() || null,
+          backgroundBio: backgroundBio.trim() || null,
         });
         queryClient.setQueryData<LearnerProfileDto[]>(queryKeys.profiles, (prev) => [
           ...(prev ?? []),
@@ -89,6 +108,8 @@ export function ProfilesPage() {
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.me });
       setName("");
+      setIdentity("");
+      setBackgroundBio("");
       setEditingProfileId(null);
       setShowForm(false);
     } catch (err) {
@@ -132,6 +153,11 @@ export function ProfilesPage() {
             <span className="mt-1 text-xs text-[var(--text-secondary)]">
               {AGE_LABELS[profile.ageBand]}
             </span>
+            {profile.identity && (
+              <span className="mt-1.5 rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent)]">
+                {profile.identity}
+              </span>
+            )}
             <div
               className="mt-3 flex items-center gap-3 text-xs"
               onClick={(e) => e.stopPropagation()}
@@ -220,6 +246,53 @@ export function ProfilesPage() {
                 <option value="ADULT">成人（职场 / 进阶）</option>
                 <option value="TEEN">青少年（初高中）</option>
               </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium text-[var(--text-primary)]">
+                身份 / 职业或专业（选填）
+              </label>
+              <p className="mb-2 text-xs text-[var(--text-secondary)]">
+                填写后，AI 导师举例子时会优先贴近你的工作或学习场景
+              </p>
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {IDENTITY_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setIdentity(preset)}
+                    className={`rounded-full border px-2.5 py-1 text-xs transition ${
+                      identity === preset
+                        ? "border-[var(--accent)] bg-[var(--accent-soft)] font-medium text-[var(--accent)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-secondary)] hover:border-[var(--accent)]"
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                maxLength={60}
+                value={identity}
+                onChange={(e) => setIdentity(e.target.value)}
+                placeholder="例如：后端开发 / 大三金融专业 / 咖啡店老板"
+                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium text-[var(--text-primary)]">
+                一句话背景补充（选填）
+              </label>
+              <input
+                type="text"
+                maxLength={200}
+                value={backgroundBio}
+                onChange={(e) => setBackgroundBio(e.target.value)}
+                placeholder="例如：平时做 B 端 SaaS，喜欢看真实商业案例"
+                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+              />
             </div>
 
             {error && (

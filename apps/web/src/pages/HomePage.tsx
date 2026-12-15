@@ -115,6 +115,9 @@ export function HomePage() {
   const [diagChoices, setDiagChoices] = useState<string[]>([]);
   const [diagInput, setDiagInput] = useState("");
   const [diagStatusText, setDiagStatusText] = useState<string | null>(null);
+  const [diagProfileSavedHint, setDiagProfileSavedHint] = useState<string | null>(
+    null
+  );
   const [diagStep, setDiagStep] = useState<1 | 2>(1);
   const [creatingSeconds, setCreatingSeconds] = useState(0);
 
@@ -183,6 +186,7 @@ export function HomePage() {
     setDiagChoices([]);
     setDiagInput("");
     setDiagStatusText(null);
+    setDiagProfileSavedHint(null);
     setDiagLoading(true);
     try {
       const res = await api.diagnoseCourse({
@@ -222,6 +226,11 @@ export function HomePage() {
         ...prev,
         { role: "tutor", text: res.tutorMessage },
       ]);
+      if (res.profileUpdated?.identity) {
+        setDiagProfileSavedHint(res.profileUpdated.identity);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.profiles });
+      }
       if (res.readyToDesign) {
         await createAndEnterCourse(res.diagnosticContext ?? undefined);
       } else {
@@ -686,6 +695,12 @@ export function HomePage() {
                   </div>
                 </div>
               ))}
+
+              {diagProfileSavedHint && (
+                <div className="rounded-xl border border-blue-200/80 bg-blue-50/70 px-3.5 py-2 text-xs text-blue-800 dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-200">
+                  已记住你的身份「{diagProfileSavedHint}」，后续课程举例子会更贴近你的场景（随时可在学习画像中修改）。
+                </div>
+              )}
 
               {diagLoading && !diagStatusText && (
                 <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">

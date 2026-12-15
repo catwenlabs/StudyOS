@@ -5,8 +5,17 @@ import type {
   PacePreference,
   TeachingStrategy,
 } from "@studyos/protocol";
-import { api } from "@/lib/api";
-import { habitsQueryOptions, queryKeys } from "@/lib/queryClient";
+import { api, getActiveProfileId } from "@/lib/api";
+import { habitsQueryOptions, meQueryOptions, queryKeys } from "@/lib/queryClient";
+
+const IDENTITY_PRESETS = [
+  "软件工程师",
+  "产品经理",
+  "设计师",
+  "运营 / 市场",
+  "高校学生",
+  "创业者 / 管理者",
+];
 
 const STRATEGY_NAMES: Record<TeachingStrategy, string> = {
   direct_explain: "分步直讲",
@@ -32,6 +41,19 @@ const EDITABLE_STRATEGIES: TeachingStrategy[] = [
 export function HabitsPage() {
   const queryClient = useQueryClient();
   const { data: habit } = useQuery(habitsQueryOptions());
+  const { data: me } = useQuery(meQueryOptions());
+
+  const profiles = me?.profiles ?? [];
+  const savedProfileId = getActiveProfileId();
+  const activeProfile =
+    profiles.find((p) => p.id === savedProfileId) ??
+    profiles.find((p) => p.isDefault) ??
+    profiles[0] ??
+    null;
+
+  const [identity, setIdentity] = useState("");
+  const [backgroundBio, setBackgroundBio] = useState("");
+  const [profileInitialized, setProfileInitialized] = useState(false);
 
   const [interests, setInterests] = useState<string[]>([]);
   const [newInterest, setNewInterest] = useState("");
@@ -41,6 +63,13 @@ export function HabitsPage() {
   const [initialized, setInitialized] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!activeProfile || profileInitialized) return;
+    setIdentity(activeProfile.identity ?? "");
+    setBackgroundBio(activeProfile.backgroundBio ?? "");
+    setProfileInitialized(true);
+  }, [activeProfile, profileInitialized]);
 
   useEffect(() => {
     if (!habit || initialized) return;
@@ -76,14 +105,24 @@ export function HabitsPage() {
     setSaving(true);
     setSavedMsg(null);
     try {
-      const updated = await api.updateHabits({
-        interestAnchors: interests,
-        preferredStrategies: strategies,
-        pacePreference: pace,
-        feedbackStyle: feedback,
-      });
+      const [updated] = await Promise.all([
+        api.updateHabits({
+          interestAnchors: interests,
+          preferredStrategies: strategies,
+          pacePreference: pace,
+          feedbackStyle: feedback,
+        }),
+        activeProfile
+          ? api.updateProfile(activeProfile.id, {
+              identity: identity.trim() || null,
+              backgroundBio: backgroundBio.trim() || null,
+            })
+          : Promise.resolve(null),
+      ]);
       queryClient.setQueryData(queryKeys.habits, updated);
-      setSavedMsg("已保存并锁定！下次开课时 AI 导师会自动按你的习性加速教学。");
+      void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profiles });
+      setSavedMsg("已保存并锁定！下次开课时 AI 导师会自动结合你的身份与习性来讲课。");
     } finally {
       setSaving(false);
     }
@@ -128,6 +167,62 @@ export function HabitsPage() {
               ))}
             </div>
           )}
+        </section>
+
+        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs">
+          <h2 className="text-base font-semibold text-[var(--text-primary)]">
+            个人身份与背景（让课程案例贴近你的日常）
+          </h2>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            留空也没关系；如果未填写，AI 会在首次建课摸底时顺手向你了解。
+          </p>
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            {IDENTITY_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setIdentity(preset)}
+                className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                  identity === preset
+                    ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-[var(--text-primary)]">
+                身份 / 职业或专业
+              </label>
+              <input
+                type="text"
+                maxLength={60}
+                value={identity}
+                onChange={(e) => setIdentity(e.target.value)}
+                placeholder="例如：前端工程师 / 大三金融专业 / 咖啡店主"
+                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-[var(--text-primary)]">
+                一句话背景补充（选填）
+              </label>
+              <input
+                type="text"
+                maxLength={200}
+                value={backgroundBio}
+                onChange={(e) => setBackgroundBio(e.target.value)}
+                placeholder="例如：平时做 B 端 SaaS，数学基础一般"
+                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+              />
+            </div>
+          </div>
         </section>
 
         <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs">

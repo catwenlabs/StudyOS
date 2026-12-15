@@ -43,6 +43,9 @@ export class ProfilesService {
     const ageBand = normalizeAdultAgeBand(input.ageBand as AgeBand);
     const uiTheme: UiTheme = "YOUTH";
 
+    const identity = input.identity?.trim() || null;
+    const backgroundBio = input.backgroundBio?.trim() || null;
+
     const created = await this.prisma.$transaction(async (tx) => {
       const profile = await tx.learnerProfile.create({
         data: {
@@ -51,6 +54,8 @@ export class ProfilesService {
           avatar: input.avatar,
           ageBand,
           uiTheme,
+          identity,
+          backgroundBio,
           isDefault: count === 0,
         },
       });
@@ -80,6 +85,15 @@ export class ProfilesService {
     );
     const nextTheme: UiTheme = "YOUTH";
 
+    const nextIdentity =
+      input.identity === undefined
+        ? existing.identity
+        : input.identity?.trim() || null;
+    const nextBackgroundBio =
+      input.backgroundBio === undefined
+        ? existing.backgroundBio
+        : input.backgroundBio?.trim() || null;
+
     const updated = await this.prisma.learnerProfile.update({
       where: { id: profileId },
       data: {
@@ -87,6 +101,8 @@ export class ProfilesService {
         avatar: input.avatar ?? existing.avatar,
         ageBand: nextAgeBand,
         uiTheme: nextTheme,
+        identity: nextIdentity,
+        backgroundBio: nextBackgroundBio,
       },
     });
 
@@ -172,6 +188,8 @@ export class ProfilesService {
     avatar: string;
     ageBand: AgeBand;
     uiTheme: UiTheme;
+    identity: string | null;
+    backgroundBio: string | null;
     isDefault: boolean;
     createdAt: Date;
   }): LearnerProfileDto {
@@ -182,6 +200,8 @@ export class ProfilesService {
       avatar: profile.avatar,
       ageBand: profile.ageBand,
       uiTheme: profile.uiTheme,
+      identity: profile.identity ?? null,
+      backgroundBio: profile.backgroundBio ?? null,
       isDefault: profile.isDefault,
       createdAt: profile.createdAt.toISOString(),
     };

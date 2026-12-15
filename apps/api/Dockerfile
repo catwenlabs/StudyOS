@@ -18,4 +18,4 @@ RUN pnpm --filter @studyos/protocol build \
   && pnpm --filter @studyos/api build
 
 EXPOSE 4000
-CMD ["node", "apps/api/dist/main.js"]
+CMD ["sh", "-c", "pnpm --filter @studyos/database exec prisma db push --skip-generate && exec node apps/api/dist/main.js"]

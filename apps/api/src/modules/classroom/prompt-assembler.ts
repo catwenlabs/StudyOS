@@ -5,6 +5,8 @@ import type { CardDiversityPlan } from "./card-diversity";
 export interface PromptAssemblyInput {
   isFrameworkOverview: boolean;
   learnerName: string;
+  learnerIdentity?: string | null;
+  learnerBackgroundBio?: string | null;
   goalTitle: string;
   diagnosticContext?: string | null;
   nodeTitle: string;
@@ -69,11 +71,22 @@ export function assembleSystemPrompt(input: PromptAssemblyInput): string {
 
   const layer3Habit = [
     "# 个人学习习性画像（跨课提效注入）",
+    input.learnerIdentity
+      ? `学习者身份/职业背景：${input.learnerIdentity}`
+      : "",
+    input.learnerBackgroundBio
+      ? `学习者背景补充：${input.learnerBackgroundBio}`
+      : "",
     `偏好教学策略：${input.habit.preferredStrategies.join("、") || "尚在探索"}`,
     `兴趣类比锚点（打比方时优先使用）：${input.habit.interestAnchors.join("、") || "日常生活场景"}`,
     `节奏偏好：${input.habit.pacePreference}；反馈语气：${input.habit.feedbackStyle}`,
     `历史常见卡点：${input.habit.commonPitfalls.join("、") || "暂无"}`,
-  ].join("\n");
+    input.learnerIdentity || input.learnerBackgroundBio
+      ? "【举例贴合纪律】在举例子、打比方（analogy）、真实案例（story_card）或实战应用题中，优先自然结合学习者的身份背景与熟悉场景来降低理解门槛；但务必自然贴合、绝不强行硬凑——若当前概念与对方职业无关，请自然使用大众日常生活例子，且不要反复机械提及「作为一名XX」。"
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   const layer4State = [
     "# 当前 D-A-M-P 状态与强制策略",

@@ -337,6 +337,8 @@ export class ClassroomService {
       isFrameworkOverview: !node.parentNodeId,
       lessonOrderIndex: node.orderIndex,
       learnerName: profile.name,
+      learnerIdentity: profile.identity,
+      learnerBackgroundBio: profile.backgroundBio,
       goalTitle: node.goal.title,
       diagnosticContext: node.goal.diagnosticContext,
       nodeTitle: node.title,
@@ -763,6 +765,8 @@ export class ClassroomService {
     isFrameworkOverview: boolean;
     lessonOrderIndex?: number;
     learnerName: string;
+    learnerIdentity?: string | null;
+    learnerBackgroundBio?: string | null;
     goalTitle: string;
     diagnosticContext?: string | null;
     nodeTitle: string;
@@ -792,6 +796,8 @@ export class ClassroomService {
       const systemPrompt = assembleSystemPrompt({
         isFrameworkOverview: input.isFrameworkOverview,
         learnerName: input.learnerName,
+        learnerIdentity: input.learnerIdentity,
+        learnerBackgroundBio: input.learnerBackgroundBio,
         goalTitle: input.goalTitle,
         diagnosticContext: input.diagnosticContext,
         nodeTitle: input.nodeTitle,
@@ -881,7 +887,12 @@ export class ClassroomService {
       turnCount: number;
       inBacktrack: boolean;
       backtrackTopic: string | null;
-      profile: { name: string; ageBand: AgeBand };
+      profile: {
+        name: string;
+        ageBand: AgeBand;
+        identity: string | null;
+        backgroundBio: string | null;
+      };
       goal: { title: string; diagnosticContext: string | null };
       node: { title: string; summary: string; parentNodeId: string | null };
       turns: Array<{ role: string; rawText: string | null; blocksJson: unknown }>;
@@ -922,6 +933,8 @@ export class ClassroomService {
       const systemPrompt = assembleSystemPrompt({
         isFrameworkOverview: !input.session.node.parentNodeId,
         learnerName: input.session.profile.name,
+        learnerIdentity: input.session.profile.identity,
+        learnerBackgroundBio: input.session.profile.backgroundBio,
         goalTitle: input.session.goal.title,
         diagnosticContext: input.session.goal.diagnosticContext,
         nodeTitle: input.session.node.title,

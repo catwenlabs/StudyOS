@@ -47,6 +47,13 @@ export const DiagnoseCourseResponseSchema = z.object({
   quickChoices: z.array(z.string()).default([]),
   diagnosticContext: z.string().nullable().default(null),
   foundationSummary: z.string().nullable().default(null),
+  profileUpdated: z
+    .object({
+      identity: z.string().nullable(),
+      backgroundBio: z.string().nullable(),
+    })
+    .nullable()
+    .optional(),
 });
 export type DiagnoseCourseResponse = z.infer<typeof DiagnoseCourseResponseSchema>;
 

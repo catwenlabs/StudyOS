@@ -107,15 +107,17 @@ model Account {
 }
 
 model LearnerProfile {
-  id        String   @id @default(cuid())
-  accountId String
-  name      String
-  avatar    String   @default("🎓")
-  ageBand   AgeBand  @default(YOUNG_ADULT)
-  uiTheme   UiTheme  @default(YOUTH)
-  isDefault Boolean  @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id            String   @id @default(cuid())
+  accountId     String
+  name          String
+  avatar        String   @default("🎓")
+  ageBand       AgeBand  @default(YOUNG_ADULT)
+  uiTheme       UiTheme  @default(YOUTH)
+  identity      String?
+  backgroundBio String?
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   account           Account              @relation(fields: [accountId], references: [id], onDelete: Cascade)
   goals             LearningGoal[]

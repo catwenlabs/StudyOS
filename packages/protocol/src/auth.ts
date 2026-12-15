@@ -26,6 +26,8 @@ export const CreateProfileRequestSchema = z.object({
   avatar: z.string().min(1).max(16).default("🎓"),
   ageBand: AgeBandSchema,
   uiTheme: UiThemeSchema.optional(),
+  identity: z.string().max(60).nullable().optional(),
+  backgroundBio: z.string().max(200).nullable().optional(),
 });
 export type CreateProfileRequest = z.infer<typeof CreateProfileRequestSchema>;
 
@@ -34,6 +36,8 @@ export const UpdateProfileRequestSchema = z.object({
   avatar: z.string().min(1).max(16).optional(),
   ageBand: AgeBandSchema.optional(),
   uiTheme: UiThemeSchema.optional(),
+  identity: z.string().max(60).nullable().optional(),
+  backgroundBio: z.string().max(200).nullable().optional(),
 });
 export type UpdateProfileRequest = z.infer<typeof UpdateProfileRequestSchema>;
 
@@ -44,6 +48,8 @@ export const LearnerProfileDtoSchema = z.object({
   avatar: z.string(),
   ageBand: AgeBandSchema,
   uiTheme: UiThemeSchema,
+  identity: z.string().nullable().default(null),
+  backgroundBio: z.string().nullable().default(null),
   isDefault: z.boolean(),
   createdAt: z.string(),
 });
