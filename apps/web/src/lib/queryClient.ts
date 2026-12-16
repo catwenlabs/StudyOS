@@ -16,6 +16,8 @@ export const queryKeys = {
   me: ["me"] as const,
   profiles: ["profiles"] as const,
   goals: ["goals"] as const,
+  topicRecommendations: (profileId: string) =>
+    ["topicRecommendations", profileId] as const,
   activeSessions: ["activeSessions"] as const,
   todayReviews: ["todayReviews"] as const,
   graph: (goalId: string) => ["graph", goalId] as const,
@@ -43,6 +45,14 @@ export const goalsQueryOptions = () =>
   queryOptions({
     queryKey: queryKeys.goals,
     queryFn: () => api.listGoals(),
+  });
+
+export const topicRecommendationsQueryOptions = (profileId: string) =>
+  queryOptions({
+    queryKey: queryKeys.topicRecommendations(profileId),
+    queryFn: () => api.getTopicRecommendations(),
+    staleTime: 10 * 60_000,
+    retry: 0,
   });
 
 export const activeSessionsQueryOptions = () =>

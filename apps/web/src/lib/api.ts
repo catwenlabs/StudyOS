@@ -20,6 +20,7 @@ import type {
   RespondClassroomRequest,
   TeachingBlock,
   TodayReviewNodeDto,
+  TopicRecommendationsResponse,
   UpdateHabitProfileRequest,
   UpdateLlmSettingsRequest,
   UpdateProfileRequest,
@@ -330,6 +331,8 @@ export const api = {
 
   // Goals & Learning Graph
   listGoals: () => request<LearningGoalSummaryDto[]>("/goals"),
+  getTopicRecommendations: () =>
+    request<TopicRecommendationsResponse>("/goals/recommendations"),
   diagnoseCourse: (body: DiagnoseCourseRequest) =>
     request<DiagnoseCourseResponse>("/goals/diagnose", {
       method: "POST",

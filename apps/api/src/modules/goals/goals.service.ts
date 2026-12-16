@@ -13,10 +13,13 @@ import type {
   LearningGoalSummaryDto,
   LearningGraphDto,
   RegenerateGoalRequest,
+  TopicRecommendationDto,
+  TopicRecommendationsResponse,
 } from "@studyos/protocol";
 import type { EdgeType } from "@studyos/database";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AiGatewayService } from "../ai/ai-gateway.service";
+import { filterAndMergeRecommendations } from "./topic-recommendations";
 
 interface DesignedCoursePayload {
   objective?: string;
@@ -38,11 +41,166 @@ interface DesignedCoursePayload {
 @Injectable()
 export class GoalsService {
   private readonly logger = new Logger(GoalsService.name);
+  private readonly recommendationCache = new Map<
+    string,
+    {
+      expiresAt: number;
+      fingerprint: string;
+      value: TopicRecommendationsResponse;
+    }
+  >();
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly ai: AiGatewayService
   ) {}
+
+  async getTopicRecommendations(
+    accountId: string,
+    profileId: string
+  ): Promise<TopicRecommendationsResponse> {
+    const [profile, goals] = await Promise.all([
+      this.prisma.learnerProfile.findUnique({
+        where: { id: profileId },
+        select: {
+          id: true,
+          ageBand: true,
+          identity: true,
+          backgroundBio: true,
+          habitProfile: {
+            select: { interestAnchorsJson: true },
+          },
+        },
+      }),
+      this.prisma.learningGoal.findMany({
+        where: { profileId },
+        select: {
+          title: true,
+          nodes: {
+            select: { title: true, status: true },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+
+    const goalTitles = goals.map((g) => g.title);
+    const nodeTitles = goals.flatMap((g) => g.nodes.map((n) => n.title));
+    const historyTitles = [...goalTitles, ...nodeTitles];
+    const today = new Date().toISOString().slice(0, 10);
+    const fingerprint = `${today}|${goalTitles.length}|${nodeTitles.length}|${goalTitles
+      .slice(0, 20)
+      .join(",")}`;
+
+    const cached = this.recommendationCache.get(profileId);
+    if (
+      cached &&
+      cached.fingerprint === fingerprint &&
+      cached.expiresAt > Date.now()
+    ) {
+      return cached.value;
+    }
+
+    let aiTopics: TopicRecommendationDto[] = [];
+    let source: "ai" | "curated" = "curated";
+
+    try {
+      const currentMonth = today.slice(0, 7);
+      const interestAnchors = Array.isArray(
+        profile?.habitProfile?.interestAnchorsJson
+      )
+        ? (profile.habitProfile.interestAnchorsJson as string[])
+            .filter((x) => typeof x === "string" && x.trim())
+            .slice(0, 6)
+        : [];
+      const historyPreview = Array.from(
+        new Set([...goalTitles, ...nodeTitles.slice(0, 25)])
+      ).slice(0, 40);
+
+      const { data } = await this.ai.chatJson<{
+        topics?: Array<{
+          topic?: string;
+          category?: string;
+          reason?: string;
+        }>;
+      }>({
+        accountId,
+        tier: "fast",
+        temperature: 0.85,
+        fastInteractive: true,
+        skipQuota: true,
+        timeoutMs: 8000,
+        systemPrompt: [
+          "你是 StudyOS 的热门知识发现编辑。请为用户推荐 8 到 10 个最近比较热门、值得系统学习的知识领域或高价值核心知识点，将用于首页输入框的动态 placeholder 推荐。",
+          "核心要求：",
+          "1. 结合当下时间与近年持续热门的前沿科技、AI、芯片硬科技、宏观经济与金融、商业策略、生命科学、心理学与思维模型等多元领域，保持跨领域多样性，不要全部扎堆在同一个学科。",
+          "2. 【严禁重复】绝对不要推荐用户学习记录中已经存在、或与已有学习记录高度重合/仅换个说法的主题。",
+          "3. 每个主题名称要精炼、具体、有吸引力，长度控制在 4~14 个字以内，适合直接放在输入框提示词中（例如「AI Agent 架构」「稳定币与跨境支付」「具身智能机器人」「GLP-1 代谢机制」）。",
+          "4. 如果学习者画像为儿童或青少年（CHILD/TEEN），请调整为适合该年龄段的趣味科普与热门知识；否则面向成年人输出硬核有深度的话题。",
+          '严格返回 JSON：{ "topics": [{ "topic": "主题名", "category": "2-4字分类" }] }',
+        ].join("\n"),
+        userPrompt: [
+          `当前时间：${currentMonth}`,
+          `学习者年龄段：${profile?.ageBand ?? "ADULT"}`,
+          profile?.identity ? `学习者身份：${profile.identity}` : "",
+          interestAnchors.length > 0
+            ? `兴趣锚点（可适度延伸，但仍需保持视野广度）：${interestAnchors.join("、")}`
+            : "",
+          historyPreview.length > 0
+            ? `用户已有学习记录（必须避开，不要推荐这些或高度相似主题）：${historyPreview.join("、")}`
+            : "用户暂无学习记录。",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      });
+
+      const parsedTopics = Array.isArray(data?.topics)
+        ? data.topics
+            .filter((item): item is { topic: string; category?: string; reason?: string } =>
+              Boolean(item && typeof item.topic === "string")
+            )
+            .map((item) => ({
+              topic: item.topic,
+              category: item.category,
+              reason: item.reason,
+            }))
+        : [];
+
+      if (parsedTopics.length > 0) {
+        aiTopics = parsedTopics;
+        source = "ai";
+      }
+    } catch (err) {
+      this.logger.debug(
+        `Topic recommendations falling back to curated pool: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
+    }
+
+    const topics = filterAndMergeRecommendations({
+      aiTopics,
+      historyTitles,
+      targetCount: 8,
+      seed: `${today}:${profileId}:${goalTitles.length}`,
+    });
+
+    const response: TopicRecommendationsResponse = {
+      topics,
+      source: aiTopics.length > 0 ? source : "curated",
+      generatedAt: new Date().toISOString(),
+    };
+
+    // Cache for 30 minutes (or 5 minutes if curated fallback so AI can take over once configured)
+    const ttlMs = response.source === "ai" ? 30 * 60_000 : 5 * 60_000;
+    this.recommendationCache.set(profileId, {
+      expiresAt: Date.now() + ttlMs,
+      fingerprint,
+      value: response,
+    });
+
+    return response;
+  }
 
   async listGoals(profileId: string): Promise<LearningGoalSummaryDto[]> {
     const goals = await this.prisma.learningGoal.findMany({
@@ -436,6 +594,8 @@ export class GoalsService {
       return { goal, nodes, edges };
     });
 
+    this.recommendationCache.delete(profileId);
+
     return {
       goal: {
         id: createdGoal.goal.id,
@@ -715,6 +875,7 @@ export class GoalsService {
     }
 
     await this.prisma.learningGoal.delete({ where: { id: goal.id } });
+    this.recommendationCache.delete(profileId);
     return { deleted: true };
   }
 

@@ -217,3 +217,19 @@ export const ActiveSessionSummaryDtoSchema = z.object({
   updatedAt: z.string(),
 });
 export type ActiveSessionSummaryDto = z.infer<typeof ActiveSessionSummaryDtoSchema>;
+
+export const TopicRecommendationDtoSchema = z.object({
+  topic: z.string(),
+  category: z.string().optional(),
+  reason: z.string().optional(),
+});
+export type TopicRecommendationDto = z.infer<typeof TopicRecommendationDtoSchema>;
+
+export const TopicRecommendationsResponseSchema = z.object({
+  topics: z.array(TopicRecommendationDtoSchema),
+  source: z.enum(["ai", "curated"]),
+  generatedAt: z.string(),
+});
+export type TopicRecommendationsResponse = z.infer<
+  typeof TopicRecommendationsResponseSchema
+>;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
@@ -18,6 +18,7 @@ import {
   meQueryOptions,
   queryKeys,
   todayReviewsQueryOptions,
+  topicRecommendationsQueryOptions,
 } from "@/lib/queryClient";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
@@ -31,6 +32,40 @@ const STAGE_TEXT: Record<string, string> = {
 
 const GOAL_SORT_STORAGE_KEY = "studyos_goal_sort";
 type GoalSort = "recent" | "created" | "progress" | "title";
+
+const FALLBACK_HOT_TOPICS = [
+  "AI Agent 架构与工作流",
+  "具身智能与人形机器人",
+  "稳定币与跨境支付",
+  "GPU 算力与 HBM 显存",
+  "MCP 协议与工具调用",
+  "可控核聚变原理",
+  "博弈论与激励设计",
+  "GLP-1 与代谢调控机制",
+  "低空经济与 eVTOL",
+  "现代密码学与零知识证明",
+];
+
+function normalizeTopic(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[\s\-_/·•—:：,，.。、()（）[\]【】《》"'`!?！？]+/g, "")
+    .trim();
+}
+
+function isTopicLearned(candidate: string, learnedTitles: string[]): boolean {
+  const normCandidate = normalizeTopic(candidate);
+  if (!normCandidate) return false;
+  return learnedTitles.some((title) => {
+    const normTitle = normalizeTopic(title);
+    if (!normTitle) return false;
+    return (
+      normCandidate === normTitle ||
+      (normTitle.length >= 2 && normCandidate.includes(normTitle)) ||
+      (normCandidate.length >= 2 && normTitle.includes(normCandidate))
+    );
+  });
+}
 
 function getSavedGoalSort(): GoalSort {
   const saved = window.localStorage.getItem(GOAL_SORT_STORAGE_KEY);
@@ -77,8 +112,31 @@ export function HomePage() {
     ...todayReviewsQueryOptions(),
     enabled: dataEnabled,
   });
+  const recommendationsQuery = useQuery({
+    ...topicRecommendationsQueryOptions(activeProfile?.id ?? ""),
+    enabled: dataEnabled,
+  });
 
   const goals = goalsQuery.data ?? [];
+  const recommendedTopics = useMemo(() => {
+    const learnedTitles = goals.map((g) => g.title);
+    const serverTopics = (recommendationsQuery.data?.topics ?? []).map(
+      (item) => item.topic
+    );
+    const merged = [...serverTopics, ...FALLBACK_HOT_TOPICS];
+    const unique: string[] = [];
+    for (const topic of merged) {
+      if (isTopicLearned(topic, learnedTitles)) continue;
+      if (unique.some((existing) => normalizeTopic(existing) === normalizeTopic(topic))) {
+        continue;
+      }
+      unique.push(topic);
+      if (unique.length >= 8) break;
+    }
+    return unique;
+  }, [goals, recommendationsQuery.data?.topics]);
+
+  const [placeholderIndex, setPlaceholderIndex] = useState(0);
   const [goalSort, setGoalSort] = useState<GoalSort>(getSavedGoalSort);
   const sortedGoals = [...goals].sort((a, b) => {
     if (goalSort === "recent") {
@@ -122,6 +180,29 @@ export function HomePage() {
   const [creatingSeconds, setCreatingSeconds] = useState(0);
 
   useEffect(() => {
+    setPlaceholderIndex(0);
+  }, [activeProfile?.id]);
+
+  useEffect(() => {
+    if (recommendedTopics.length <= 1 || newTitle.length > 0) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setPlaceholderIndex((prev) => (prev + 1) % recommendedTopics.length);
+    }, 3500);
+    return () => window.clearInterval(timer);
+  }, [recommendedTopics.length, newTitle.length]);
+
+  const currentRecommendedTopic =
+    recommendedTopics.length > 0
+      ? recommendedTopics[placeholderIndex % recommendedTopics.length]
+      : null;
+
+  const dynamicPlaceholder = currentRecommendedTopic
+    ? `想学什么？试试热门：${currentRecommendedTopic}`
+    : "想学什么？输入你想探索的新领域";
+
+  useEffect(() => {
     if (!creatingGoal) {
       setCreatingSeconds(0);
       return;
@@ -146,6 +227,11 @@ export function HomePage() {
       queryClient.setQueryData(queryKeys.graph(graph.goal.id), graph);
       void queryClient.invalidateQueries({ queryKey: queryKeys.goals });
       void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+      if (activeProfile) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.topicRecommendations(activeProfile.id),
+        });
+      }
 
       const firstNode = graph.nodes[0];
       if (firstNode) {
@@ -296,6 +382,11 @@ export function HomePage() {
     try {
       await api.deleteGoal(goal.id);
       queryClient.removeQueries({ queryKey: queryKeys.graph(goal.id) });
+      if (activeProfile) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.topicRecommendations(activeProfile.id),
+        });
+      }
     } catch (err) {
       queryClient.setQueryData(queryKeys.goals, prevGoals);
       queryClient.setQueryData(queryKeys.activeSessions, prevSessions);
@@ -449,7 +540,7 @@ export function HomePage() {
             {activeProfile.name}，今天想学哪个领域？
           </h1>
           <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-            输入任何想了解的行业或学科（如：宏观经济学、芯片制造、债券定价），AI 导师会为你规划系统课程并带学，细节可随时按章节展开。
+            输入任何想了解的行业、学科或热门知识点，AI 导师会为你规划系统课程并带学，细节可随时按章节展开。
           </p>
 
           <form onSubmit={onCreateGoal} className="mt-5 grid gap-3 sm:grid-cols-12">
@@ -458,7 +549,17 @@ export function HomePage() {
               required
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
-              placeholder="想学什么？例如：宏观经济学 / 芯片制造 / 债券定价"
+              onKeyDown={(e) => {
+                if (
+                  e.key === "Tab" &&
+                  !newTitle.trim() &&
+                  currentRecommendedTopic
+                ) {
+                  e.preventDefault();
+                  setNewTitle(currentRecommendedTopic);
+                }
+              }}
+              placeholder={dynamicPlaceholder}
               className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-4 py-3 text-sm outline-none focus:border-[var(--accent)] sm:col-span-5"
             />
             <input

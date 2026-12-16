@@ -43,6 +43,21 @@ export class GoalsController {
     return this.goalsService.listGoals(profile.id);
   }
 
+  @Get("recommendations")
+  async recommendations(
+    @CurrentAccount() account: AuthenticatedAccount,
+    @Headers("x-learner-profile-id") profileId?: string
+  ) {
+    const profile = await this.profileContext.resolveProfile(
+      account.accountId,
+      profileId
+    );
+    return this.goalsService.getTopicRecommendations(
+      account.accountId,
+      profile.id
+    );
+  }
+
   @Post("diagnose")
   async diagnose(
     @CurrentAccount() account: AuthenticatedAccount,
