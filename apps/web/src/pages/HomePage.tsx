@@ -138,6 +138,9 @@ export function HomePage() {
 
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
   const [goalSort, setGoalSort] = useState<GoalSort>(getSavedGoalSort);
+  const [workbenchTab, setWorkbenchTab] = useState<"continue" | "review">("continue");
+  const [workbenchTabTouched, setWorkbenchTabTouched] = useState(false);
+  const [workbenchExpanded, setWorkbenchExpanded] = useState(false);
   const sortedGoals = [...goals].sort((a, b) => {
     if (goalSort === "recent") {
       return (
@@ -180,7 +183,18 @@ export function HomePage() {
 
   useEffect(() => {
     setPlaceholderIndex(0);
+    setWorkbenchTabTouched(false);
+    setWorkbenchExpanded(false);
   }, [activeProfile?.id]);
+
+  useEffect(() => {
+    if (workbenchTabTouched) return;
+    if (activeSessions.length === 0 && todayReviews.length > 0) {
+      setWorkbenchTab("review");
+    } else if (activeSessions.length > 0) {
+      setWorkbenchTab("continue");
+    }
+  }, [activeSessions.length, todayReviews.length, workbenchTabTouched]);
 
   useEffect(() => {
     if (recommendedTopics.length <= 1 || newTitle.length > 0) {
@@ -564,73 +578,170 @@ export function HomePage() {
           )}
         </section>
 
-        {/* Continue Learning & Today's Reviews */}
-        <div className="grid gap-6 lg:grid-cols-2">
-          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs">
-            <h2 className="text-base font-semibold">继续上次学习</h2>
-            {activeSessions.length === 0 ? (
-              <p className="mt-3 text-sm text-[var(--text-secondary)]">
-                暂无进行中的微课堂，在下方选择一个学习图谱开始吧。
-              </p>
-            ) : (
-              <div className="mt-4 space-y-3">
-                {activeSessions.map((s) => (
-                  <Link
-                    key={s.id}
-                    to="/classroom/$sessionId"
-                    params={{ sessionId: s.id }}
-                    className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-4 py-3 transition hover:border-[var(--accent)]"
+        {/* Continue Learning & Today's Reviews (Unified Tabbed Workbench) */}
+        {activeSessions.length === 0 && todayReviews.length === 0 ? (
+          <div className="flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-5 py-3.5 text-xs text-[var(--text-secondary)]">
+            <span>
+              ✨ 暂无进行中的微课堂，今天也没有到期复习的知识点，从上方探索新领域或选择下方课程开始吧。
+            </span>
+          </div>
+        ) : (
+          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 shadow-xs sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div
+                role="tablist"
+                aria-label="今日学习"
+                className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={workbenchTab === "continue"}
+                  onClick={() => {
+                    setWorkbenchTab("continue");
+                    setWorkbenchTabTouched(true);
+                    setWorkbenchExpanded(false);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    workbenchTab === "continue"
+                      ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <span>继续上次学习</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
+                      workbenchTab === "continue"
+                        ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                        : "bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+                    }`}
                   >
-                    <div>
-                      <p className="text-sm font-semibold">{s.nodeTitle}</p>
-                      <p className="text-xs text-[var(--text-secondary)]">
-                        {s.goalTitle} · {STAGE_TEXT[s.dampStage] ?? "学习中"} · 已互动{" "}
-                        {s.turnCount} 轮
-                      </p>
-                    </div>
-                    <span className="text-xs font-semibold text-[var(--accent)]">
-                      继续 →
-                    </span>
-                  </Link>
-                ))}
+                    {activeSessions.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={workbenchTab === "review"}
+                  onClick={() => {
+                    setWorkbenchTab("review");
+                    setWorkbenchTabTouched(true);
+                    setWorkbenchExpanded(false);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    workbenchTab === "review"
+                      ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <span>今日待复习</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
+                      todayReviews.length > 0
+                        ? "bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300"
+                        : "bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+                    }`}
+                  >
+                    {todayReviews.length}
+                  </span>
+                </button>
               </div>
-            )}
-          </section>
 
-          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs">
-            <h2 className="text-base font-semibold">今日待复习（3 分钟快测）</h2>
-            {todayReviews.length === 0 ? (
-              <p className="mt-3 text-sm text-[var(--text-secondary)]">
+              {(() => {
+                const currentTotal =
+                  workbenchTab === "continue"
+                    ? activeSessions.length
+                    : todayReviews.length;
+                if (currentTotal <= 3) return null;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setWorkbenchExpanded((v) => !v)}
+                    className="text-xs font-medium text-[var(--accent)] hover:underline"
+                  >
+                    {workbenchExpanded ? "收起" : `展开全部 (${currentTotal})`}
+                  </button>
+                );
+              })()}
+            </div>
+
+            {workbenchTab === "continue" ? (
+              activeSessions.length === 0 ? (
+                <p className="mt-4 text-sm text-[var(--text-secondary)]">
+                  暂无进行中的微课堂，在下方选择一个课程开始吧。
+                </p>
+              ) : (
+                <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {(workbenchExpanded
+                    ? activeSessions
+                    : activeSessions.slice(0, 3)
+                  ).map((s) => (
+                    <Link
+                      key={s.id}
+                      to="/classroom/$sessionId"
+                      params={{ sessionId: s.id }}
+                      className="group flex flex-col justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] p-4 transition hover:border-[var(--accent)]"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)]">
+                          {s.nodeTitle}
+                        </p>
+                        <p className="mt-1 truncate text-xs text-[var(--text-secondary)]">
+                          {s.goalTitle}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-[var(--text-muted)]">
+                          {STAGE_TEXT[s.dampStage] ?? "学习中"} · 已互动 {s.turnCount} 轮
+                        </span>
+                        <span className="shrink-0 font-semibold text-[var(--accent)]">
+                          继续 →
+                        </span>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              )
+            ) : todayReviews.length === 0 ? (
+              <p className="mt-4 text-sm text-[var(--text-secondary)]">
                 今天没有到期复习的知识点，继续探索新内容吧！
               </p>
             ) : (
-              <div className="mt-4 space-y-3">
-                {todayReviews.map((r) => (
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {(workbenchExpanded
+                  ? todayReviews
+                  : todayReviews.slice(0, 3)
+                ).map((r) => (
                   <div
                     key={r.nodeId}
-                    className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50/50 px-4 py-3 dark:border-amber-800/60 dark:bg-amber-950/35"
+                    className="flex flex-col justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/50 p-4 dark:border-amber-800/60 dark:bg-amber-950/35"
                   >
-                    <div>
-                      <p className="text-sm font-semibold text-[var(--text-primary)]">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
                         {r.nodeTitle}
                       </p>
-                      <p className="text-xs text-[var(--text-secondary)]">
-                        {r.goalTitle} · 掌握度 {r.masteryScore}% ·{" "}
-                        {r.status === "NEEDS_REVIEW" ? "薄弱待巩固" : "间隔复习到期"}
+                      <p className="mt-1 truncate text-xs text-[var(--text-secondary)]">
+                        {r.goalTitle} · 掌握度 {r.masteryScore}%
                       </p>
                     </div>
-                    <button
-                      onClick={() => startQuickReview(r.nodeId)}
-                      className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600 dark:bg-amber-600 dark:hover:bg-amber-500"
-                    >
-                      3 分钟快测
-                    </button>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-amber-700 dark:text-amber-300">
+                        {r.status === "NEEDS_REVIEW" ? "薄弱待巩固" : "间隔复习到期"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => startQuickReview(r.nodeId)}
+                        className="shrink-0 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600 dark:bg-amber-600 dark:hover:bg-amber-500"
+                      >
+                        3 分钟快测
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
             )}
           </section>
-        </div>
+        )}
 
         {/* Goals List */}
         <section>
