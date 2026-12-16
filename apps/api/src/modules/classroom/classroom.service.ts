@@ -878,8 +878,8 @@ export class ClassroomService {
           input.mode === "QUICK_REVIEW"
             ? `请为「${input.nodeTitle}」生成 3 分钟快速回忆小测的开场互动（1 个引导块 + 1 个回忆/费曼检测块）。`
             : input.isFrameworkOverview
-              ? `请为「${input.nodeTitle}」生成微课堂开场：先用自然简明的引言说明这节课解决什么问题、在「${input.goalTitle}」整体脉络中的作用（不要机械提及“框架/模块”等元术语），再用 1 个低负担问题了解学习者当前直觉。`
-              : `请为细化章节「${input.nodeTitle}」生成微课堂开场：先说明本节要深挖的具体机制或难点，再用 1 个诊断问题摸清学习者当前理解。`,
+              ? `请为「${input.nodeTitle}」生成微课堂开场：课前已完成摸底，请不要再摸底提问，直接用通俗清晰的结构讲清 1）它是什么、解决什么问题（干什么的）；2）最核心的 2~3 个要点与直觉类比；3）它在「${input.goalTitle}」中的作用与边界（不要机械提及“框架/模块”等元术语），最后配 1 个基于刚讲内容的轻量直觉确认题。`
+              : `请为细化深挖章节「${input.nodeTitle}」生成微课堂开场：课前已完成摸底，请不要重复基础摸底，直接切入本节核心机制、关键原理或实战难点的结构化讲解，最后配 1 个聚焦当前机制的轻量思考确认题。`,
         review: {
           scene: "classroom_opening",
           contextSummary: `课程：${input.goalTitle}；当前课时：${input.nodeTitle}（${input.nodeSummary}）；阶段：${input.dampStage}`,
@@ -915,7 +915,7 @@ export class ClassroomService {
           input.mode === "QUICK_REVIEW"
             ? `3 分钟间隔复习：${input.nodeTitle}`
             : `微课堂启动：${input.nodeTitle}`,
-        markdown: `${input.nodeSummary}\n\n在正式展开前，我们先用 1 个小问题快速定位你对这个概念的当前直觉。`,
+        markdown: `${input.nodeSummary}\n\n本节我们先抓住它的核心用途与关键要点，再通过一个轻量小问题确认直觉。`,
       },
       input.mode === "QUICK_REVIEW"
         ? {

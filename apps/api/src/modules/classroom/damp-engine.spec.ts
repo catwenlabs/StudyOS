@@ -3,14 +3,36 @@ import assert from "node:assert/strict";
 import { pickInitialStrategy, transitionDampState } from "./damp-engine";
 
 describe("D-A-M-P Engine", () => {
-  it("picks adult initial strategies and supports QUICK_REVIEW", () => {
+  it("starts LEARN directly at ANCHOR (skipping redundant per-lesson DIAGNOSE) and supports QUICK_REVIEW", () => {
     const learnInit = pickInitialStrategy("YOUNG_ADULT", "LEARN", []);
-    assert.equal(learnInit.stage, "DIAGNOSE");
-    assert.equal(learnInit.strategy, "socratic_probe");
+    assert.equal(learnInit.stage, "ANCHOR");
+    assert.equal(learnInit.strategy, "direct_explain");
 
     const reviewInit = pickInitialStrategy("YOUNG_ADULT", "QUICK_REVIEW", []);
     assert.equal(reviewInit.stage, "PROVE");
     assert.equal(reviewInit.strategy, "feynman_teachback");
+  });
+
+  it("fast-tracks framework overview lessons from ANCHOR directly to PROVE once core intuition is grasped", () => {
+    const res = transitionDampState(
+      {
+        mode: "LEARN",
+        isFrameworkOverview: true,
+        stage: "ANCHOR",
+        activeStrategy: "direct_explain",
+        turnCount: 0,
+        consecutiveErrors: 0,
+        inBacktrack: false,
+        backtrackTopic: null,
+        hasPassedExplainGate: false,
+        preferredStrategies: [],
+      },
+      { score: 80, isCorrect: true, isOralClaimOnly: false }
+    );
+    assert.equal(res.nextStage, "PROVE");
+    assert.equal(res.nextStrategy, "contrast_boundary");
+    assert.equal(res.hasPassedExplainGate, true);
+    assert.equal(res.shouldComplete, false);
   });
 
   it("keeps framework overview lessons brisk and advances to PROVE once core role is grasped", () => {

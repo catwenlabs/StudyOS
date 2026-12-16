@@ -348,23 +348,28 @@ export function GoalCoursePage() {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-6 px-6 py-6">
-        {/* Course Objective & Target Level Banner */}
+        {/* 1-Minute Domain Framework Overview Banner */}
         <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs">
-          <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
-            <div className="space-y-2">
-              <p className="text-xs font-semibold text-[var(--accent)]">
-                AI 定制课程方案
-              </p>
+          <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-start">
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
+                  1 分钟全景速览
+                </span>
+                <span className="text-xs text-[var(--text-secondary)]">
+                  先看清它是干什么的与核心要点，再逐节学习或按需深挖
+                </span>
+              </div>
               <h2 className="text-xl font-semibold">{graph.goal.title}</h2>
-              <p className="text-sm text-[var(--text-secondary)]">
+              <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
                 <span className="font-medium text-[var(--text-primary)]">
-                  课程目标：
+                  它是干什么的：
                 </span>
                 {graph.goal.objective}
               </p>
               <p className="text-xs text-[var(--text-secondary)]">
                 <span className="font-medium text-[var(--text-primary)]">
-                  学完能达到：
+                  学完能看懂：
                 </span>
                 {graph.goal.targetLevel}
               </p>
@@ -377,7 +382,7 @@ export function GoalCoursePage() {
                     ? "继续当前课时"
                     : nextRecommendedNode.status === "NEEDS_REVIEW"
                       ? "优先巩固薄弱点"
-                      : "接下来学习"}
+                      : "推荐从这里开始"}
                 </p>
                 <p className="mt-1 truncate text-sm font-semibold">
                   {nextRecommendedNode.title}
@@ -389,11 +394,52 @@ export function GoalCoursePage() {
                 >
                   {busyNodeId === nextRecommendedNode.id && busyAction === "start"
                     ? "正在进入课堂..."
-                    : "立即进入课堂 →"}
+                    : "开始学习 →"}
                 </button>
               </div>
             )}
           </div>
+
+          {/* Key Framework Pillars Strip */}
+          {(() => {
+            const frameworkNodes = graph.nodes.filter((n) => !n.parentNodeId);
+            if (frameworkNodes.length === 0) return null;
+            return (
+              <div className="mt-5 border-t border-[var(--border-subtle)] pt-4">
+                <div className="mb-2.5 flex items-center justify-between">
+                  <p className="text-xs font-semibold text-[var(--text-primary)]">
+                    核心框架要点（共 {frameworkNodes.length} 个主干支柱，点击任意要点直接开讲）
+                  </p>
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {frameworkNodes.map((node, index) => (
+                    <button
+                      key={node.id}
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() => onStartLesson(node)}
+                      className="group flex flex-col items-start rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] p-3 text-left transition hover:border-[var(--accent)] hover:bg-[var(--bg-card)] disabled:opacity-60"
+                    >
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-[var(--accent)]">
+                          0{index + 1}
+                        </span>
+                        <span className="text-[10px] text-[var(--text-muted)]">
+                          {STATUS_META[node.status].label}
+                        </span>
+                      </div>
+                      <p className="mt-1 line-clamp-1 text-xs font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)]">
+                        {node.title}
+                      </p>
+                      <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                        {node.summary}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
         </section>
 
         {graph.priorMasteredHints.length > 0 && (

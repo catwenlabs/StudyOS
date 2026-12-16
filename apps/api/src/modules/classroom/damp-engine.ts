@@ -78,9 +78,10 @@ export function pickInitialStrategy(
     };
   }
 
-  const strategy = pickPreferredStrategy(preferredStrategies, "socratic_probe");
+  // Pre-course diagnosis already ran during goal creation; start lessons directly at ANCHOR.
+  const strategy = pickPreferredStrategy(preferredStrategies, "direct_explain");
   return {
-    stage: "DIAGNOSE",
+    stage: "ANCHOR",
     strategy,
   };
 }
@@ -175,8 +176,8 @@ export function transitionDampState(
     };
   }
 
-  // Hard cap to keep micro-lesson focused (8 turns for framework overview, 15 for deep drill-down)
-  const maxTurns = isFramework ? 8 : 15;
+  // Hard cap to keep micro-lesson focused (6 turns for framework overview, 12 for deep drill-down)
+  const maxTurns = isFramework ? 6 : 12;
   if (nextTurnCount >= maxTurns) {
     return {
       nextStage: "COMPLETED",
@@ -255,6 +256,24 @@ export function transitionDampState(
   }
 
   if (state.stage === "ANCHOR") {
+    if (
+      isFramework &&
+      evalResult.isCorrect &&
+      evalResult.score >= 75 &&
+      !evalResult.isOralClaimOnly
+    ) {
+      return {
+        nextStage: "PROVE",
+        nextStrategy: "contrast_boundary",
+        consecutiveErrors,
+        inBacktrack: false,
+        backtrackTopic: null,
+        hasPassedExplainGate: true,
+        shouldComplete: false,
+        reason: "核心要点与直觉已抓住，进入最后一步轻量确认",
+      };
+    }
+
     return {
       nextStage: "MASTER",
       nextStrategy: pickPreferredStrategy(
@@ -268,7 +287,7 @@ export function transitionDampState(
       hasPassedExplainGate,
       shouldComplete: false,
       reason: isFramework
-        ? "锚定完成，进入概念关联与边界梳理"
+        ? "直觉已建立，进入核心要点与边界梳理"
         : "锚定完成，进入精进互动阶段",
     };
   }

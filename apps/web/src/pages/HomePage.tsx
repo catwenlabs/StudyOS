@@ -176,7 +176,6 @@ export function HomePage() {
   const [diagProfileSavedHint, setDiagProfileSavedHint] = useState<string | null>(
     null
   );
-  const [diagStep, setDiagStep] = useState<1 | 2>(1);
   const [creatingSeconds, setCreatingSeconds] = useState(0);
 
   useEffect(() => {
@@ -215,8 +214,7 @@ export function HomePage() {
 
   async function createAndEnterCourse(diagnosticContext?: string) {
     setCreatingGoal(true);
-    setDiagStep(1);
-    setDiagStatusText("正在根据你的基础定制专属课程...");
+    setDiagStatusText("正在为你提炼核心知识框架与学习路线...");
     setError(null);
     try {
       const graph = await api.createGoal({
@@ -233,29 +231,10 @@ export function HomePage() {
         });
       }
 
-      const firstNode = graph.nodes[0];
-      if (firstNode) {
-        setDiagStep(2);
-        setDiagStatusText(
-          `课程已生成（共 ${graph.nodes.length} 课），正在准备第 1 课...`
-        );
-        const session = await api.createOrResumeClassroom({
-          nodeId: firstNode.id,
-          mode: "LEARN",
-          forceNew: false,
-        });
-        queryClient.setQueryData(queryKeys.classroom(session.id), session);
-        void queryClient.invalidateQueries({ queryKey: queryKeys.activeSessions });
-        await navigate({
-          to: "/classroom/$sessionId",
-          params: { sessionId: session.id },
-        });
-      } else {
-        await navigate({
-          to: "/goals/$goalId",
-          params: { goalId: graph.goal.id },
-        });
-      }
+      await navigate({
+        to: "/goals/$goalId",
+        params: { goalId: graph.goal.id },
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "创建课程失败");
       setCreatingGoal(false);
@@ -761,10 +740,14 @@ export function HomePage() {
                 <button
                   type="button"
                   disabled={creatingGoal}
-                  onClick={() => createAndEnterCourse(undefined)}
-                  className="text-xs text-[var(--text-secondary)] underline hover:text-[var(--accent)] disabled:opacity-40"
+                  onClick={() =>
+                    createAndEnterCourse(
+                      "学习者选择跳过摸底，希望短时间内快速建立该领域的全局框架，请使用通俗直白的语言讲清核心概念、用途与要点，避免晦涩术语堆砌。"
+                    )
+                  }
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-40"
                 >
-                  跳过直接开课
+                  跳过摸底，立即生成框架
                 </button>
                 <button
                   type="button"
@@ -818,7 +801,7 @@ export function HomePage() {
                       <span>{diagStatusText}</span>
                     </div>
                     <span className="shrink-0 text-[11px] tabular-nums text-emerald-700 dark:text-emerald-300">
-                      步骤 {diagStep}/2 · {creatingSeconds}s
+                      已耗时 {creatingSeconds}s
                     </span>
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-emerald-200/70 dark:bg-emerald-900/70">

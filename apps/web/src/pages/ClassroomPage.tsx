@@ -147,6 +147,8 @@ export function ClassroomPage() {
   const [sending, setSending] = useState(false);
   const [goingNext, setGoingNext] = useState(false);
   const [restarting, setRestarting] = useState(false);
+  const [expandingCurrent, setExpandingCurrent] = useState(false);
+  const [startingSubNodeId, setStartingSubNodeId] = useState<string | null>(null);
   const [streamingBlocks, setStreamingBlocks] = useState<TeachingBlock[]>([]);
   const [stageReason, setStageReason] = useState<string | null>(null);
   const [completedNextNodeId, setCompletedNextNodeId] = useState<string | null | undefined>(
@@ -161,8 +163,68 @@ export function ClassroomPage() {
     setStageReason(null);
     setGoingNext(false);
     setRestarting(false);
+    setExpandingCurrent(false);
+    setStartingSubNodeId(null);
     setCompletedNextNodeId(undefined);
   }, [sessionId]);
+
+  const currentNodeChildren = useMemo(() => {
+    if (!session || !graphQuery.data) return [];
+    return graphQuery.data.nodes.filter((n) => n.parentNodeId === session.nodeId);
+  }, [session, graphQuery.data]);
+
+  const canExpandCurrentNode = useMemo(() => {
+    if (!session || !graphQuery.data) return false;
+    if (currentNodeChildren.length > 0) return false;
+    if (graphQuery.data.nodes.length >= 60) return false;
+    const nodeMap = new Map(graphQuery.data.nodes.map((n) => [n.id, n]));
+    const current = nodeMap.get(session.nodeId);
+    if (!current) return false;
+    let depth = 0;
+    let cursor = current.parentNodeId;
+    while (cursor && depth < 10) {
+      depth += 1;
+      cursor = nodeMap.get(cursor)?.parentNodeId ?? null;
+    }
+    return depth < 2;
+  }, [session, graphQuery.data, currentNodeChildren.length]);
+
+  async function onExpandCurrentNode() {
+    if (!session || expandingCurrent) return;
+    setExpandingCurrent(true);
+    setError(null);
+    try {
+      const updated = await api.expandNode(session.goalId, session.nodeId);
+      queryClient.setQueryData(queryKeys.graph(session.goalId), updated);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.goals });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "深入拆解本节失败");
+    } finally {
+      setExpandingCurrent(false);
+    }
+  }
+
+  async function enterSubNodeLesson(nodeId: string) {
+    if (startingSubNodeId) return;
+    setStartingSubNodeId(nodeId);
+    setError(null);
+    try {
+      const subSession = await api.createOrResumeClassroom({
+        nodeId,
+        mode: "LEARN",
+        forceNew: false,
+      });
+      queryClient.setQueryData(queryKeys.classroom(subSession.id), subSession);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.activeSessions });
+      await navigate({
+        to: "/classroom/$sessionId",
+        params: { sessionId: subSession.id },
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "进入细分章节失败");
+      setStartingSubNodeId(null);
+    }
+  }
 
   const derivedNextNodeId = useMemo(() => {
     if (completedNextNodeId !== undefined) return completedNextNodeId;
@@ -523,16 +585,28 @@ export function ClassroomPage() {
                   <button
                     type="button"
                     onClick={goNextNode}
-                    disabled={goingNext || restarting}
+                    disabled={goingNext || restarting || expandingCurrent}
                     className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                   >
                     {goingNext ? "正在准备下一课..." : "进入下一课 →"}
                   </button>
                 )}
+                {canExpandCurrentNode && (
+                  <button
+                    type="button"
+                    onClick={onExpandCurrentNode}
+                    disabled={goingNext || restarting || expandingCurrent}
+                    className="rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-2 text-xs font-semibold text-[var(--accent)] transition hover:opacity-90 disabled:opacity-50"
+                  >
+                    {expandingCurrent
+                      ? "正在拆解细分专题..."
+                      : "🔍 深入拆解本节（展开 3 个子专题）"}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={restartCurrentLesson}
-                  disabled={goingNext || restarting}
+                  disabled={goingNext || restarting || expandingCurrent}
                   className="rounded-xl border border-emerald-300 bg-[var(--bg-card)] px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-700/70 dark:text-emerald-200 dark:hover:bg-emerald-950/60"
                 >
                   {restarting ? "正在重新备课..." : "重新学一遍"}
@@ -542,15 +616,37 @@ export function ClassroomPage() {
                   params={{ goalId: session.goalId }}
                   className="rounded-xl border border-emerald-300 bg-[var(--bg-card)] px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:border-emerald-700/70 dark:text-emerald-200 dark:hover:bg-emerald-950/60"
                 >
-                  返回课程主页
-                </Link>
-                <Link
-                  to="/habits"
-                  className="rounded-xl border border-emerald-300 bg-[var(--bg-card)] px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:border-emerald-700/70 dark:text-emerald-200 dark:hover:bg-emerald-950/60"
-                >
-                  查看 AI 习性画像
+                  返回课程全景
                 </Link>
               </div>
+
+              {currentNodeChildren.length > 0 && (
+                <div className="mt-4 border-t border-emerald-200/80 pt-4 dark:border-emerald-800/60">
+                  <p className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">
+                    本节已展开的深入子专题（点击直接进入深挖）：
+                  </p>
+                  <div className="mt-2.5 grid gap-2 sm:grid-cols-3">
+                    {currentNodeChildren.map((child) => (
+                      <button
+                        key={child.id}
+                        type="button"
+                        disabled={Boolean(startingSubNodeId)}
+                        onClick={() => enterSubNodeLesson(child.id)}
+                        className="rounded-xl border border-emerald-200 bg-[var(--bg-card)] p-3 text-left transition hover:border-[var(--accent)] disabled:opacity-50 dark:border-emerald-800/60"
+                      >
+                        <p className="line-clamp-1 text-xs font-semibold text-[var(--text-primary)]">
+                          {startingSubNodeId === child.id
+                            ? "正在进入..."
+                            : child.title}
+                        </p>
+                        <p className="mt-1 line-clamp-2 text-[11px] text-[var(--text-secondary)]">
+                          {child.summary}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

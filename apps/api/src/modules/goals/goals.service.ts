@@ -978,11 +978,11 @@ export class GoalsService {
         systemPrompt: [
           "你是 StudyOS 的资深学科课程架构师。你的核心使命是为一个主题提炼出真正高含金量、直击核心概念的课程大纲——这直接决定学习者后续每一节课的学习质量。",
           "请严格遵循以下大纲设计铁律：",
-          "1. 【只抓核心概念，宁缺毋滥】规划 6 到 10 节高密度核心课（lessons），每节课必须锚定该领域 1~2 个真正不可替代的核心概念、核心机制、关键模型或决策权衡（如果把这节课拿掉，学习者就不算懂这个领域）；不要为了凑满 12 节而塞入边缘次要内容。",
+          "1. 【只抓核心支柱，短时间建立框架】规划 4 到 6 节高密度核心框架课（lessons），帮助学习者在短时间内看清该领域「是干什么的、核心要点是什么、各支柱如何运转」；每节课必须锚定该领域 1~2 个真正不可替代的核心概念、机制或决策权衡（细节留待学习者按需展开子章节深挖），宁缺毋滥、绝不凑数。",
           "2. 【严禁空洞模板水课】绝对禁止生成放到任何领域都能套用的万能水课标题，例如「发展简史/历史沿革」「行业概况/背景介绍」「主流工具与生态盘点」「未来趋势与前沿展望」「综合案例与总结反思」等；每一课的标题必须具体、有辨识度、一眼就能看出要学哪个硬核概念或机制。",
           "3. 【简介必须落到具体概念】每一节的 summary（45-90字）必须明确写出：本节具体讲哪几个核心概念/机制、它解决什么真实问题、学完能看懂或判断什么；不要写空泛口号，也不要在标题或简介里机械堆砌「框架」「模块」「全景」等元话术；如果摸底显示基础薄弱，用通俗直白的语言解释专业概念。",
           "4. 【清晰的认知递进】按照“核心基石概念 → 关键运作机制 → 典型冲突与权衡 → 真实场景迁移”的逻辑排序，并用 overviewLinks 准确标出前置依赖（PREREQUISITE）与横向关联（RELATED）。",
-          "5. 明确整门课的 objective（核心目标）与 targetLevel（学完能达到的实际判断力/认知水平）。",
+          "5. 明确整门课的 objective（用 1~2 句大白话讲清这个领域是干什么的、解决什么核心问题）与 targetLevel（学完能看懂或判断什么实际问题）。",
           '严格返回 JSON：{ "objective": "课程总目标", "targetLevel": "学完能达到的水平", "lessons": [{ "key": "l1", "title": "具体核心概念课时标题", "summary": "本节核心概念、解决的问题与收获（45-90字）", "difficulty": 1-5 }], "overviewLinks": [{ "from": "l1", "to": "l2", "type": "PREREQUISITE" | "RELATED", "label": "简短关系词" }] }',
         ].join("\n"),
         userPrompt: [
@@ -1013,11 +1013,11 @@ export class GoalsService {
         },
       });
 
-      if (Array.isArray(data.lessons) && data.lessons.length >= 4) {
+      if (Array.isArray(data.lessons) && data.lessons.length >= 3) {
         return {
           objective: data.objective,
           targetLevel: data.targetLevel,
-          lessons: data.lessons.slice(0, 12),
+          lessons: data.lessons.slice(0, 8),
           overviewLinks: Array.isArray(data.overviewLinks)
             ? data.overviewLinks
             : [],
