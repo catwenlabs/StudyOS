@@ -400,43 +400,39 @@ export function GoalCoursePage() {
             )}
           </div>
 
-          {/* Key Framework Pillars Strip */}
+          {/* Compact Framework Backbone Path */}
           {(() => {
             const frameworkNodes = graph.nodes.filter((n) => !n.parentNodeId);
             if (frameworkNodes.length === 0) return null;
             return (
-              <div className="mt-5 border-t border-[var(--border-subtle)] pt-4">
-                <div className="mb-2.5 flex items-center justify-between">
-                  <p className="text-xs font-semibold text-[var(--text-primary)]">
-                    核心框架要点（共 {frameworkNodes.length} 个主干支柱，点击任意要点直接开讲）
-                  </p>
-                </div>
-                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                  {frameworkNodes.map((node, index) => (
+              <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-[var(--border-subtle)] pt-3.5">
+                <span className="mr-1 text-[11px] font-semibold text-[var(--text-muted)]">
+                  主干脉络：
+                </span>
+                {frameworkNodes.map((node, index) => (
+                  <div key={node.id} className="inline-flex items-center gap-1.5">
                     <button
-                      key={node.id}
                       type="button"
                       disabled={busyAction !== null}
                       onClick={() => onStartLesson(node)}
-                      className="group flex flex-col items-start rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] p-3 text-left transition hover:border-[var(--accent)] hover:bg-[var(--bg-card)] disabled:opacity-60"
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-60 ${
+                        node.status === "MASTERED"
+                          ? "border-emerald-200 bg-emerald-50/70 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-200"
+                          : node.status === "IN_PROGRESS"
+                            ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-primary)]"
+                      }`}
                     >
-                      <div className="flex w-full items-center justify-between gap-2">
-                        <span className="text-[11px] font-bold text-[var(--accent)]">
-                          0{index + 1}
-                        </span>
-                        <span className="text-[10px] text-[var(--text-muted)]">
-                          {STATUS_META[node.status].label}
-                        </span>
-                      </div>
-                      <p className="mt-1 line-clamp-1 text-xs font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)]">
-                        {node.title}
-                      </p>
-                      <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                        {node.summary}
-                      </p>
+                      <span className="text-[10px] font-bold opacity-70">
+                        0{index + 1}
+                      </span>
+                      <span className="max-w-[160px] truncate">{node.title}</span>
                     </button>
-                  ))}
-                </div>
+                    {index < frameworkNodes.length - 1 && (
+                      <span className="text-[11px] text-[var(--text-muted)]">→</span>
+                    )}
+                  </div>
+                ))}
               </div>
             );
           })()}
