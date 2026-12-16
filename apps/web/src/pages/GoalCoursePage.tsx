@@ -415,7 +415,7 @@ export function GoalCoursePage() {
                       type="button"
                       disabled={busyAction !== null}
                       onClick={() => onStartLesson(node)}
-                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-60 ${
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-left text-xs font-medium transition hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-60 ${
                         node.status === "MASTERED"
                           ? "border-emerald-200 bg-emerald-50/70 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-200"
                           : node.status === "IN_PROGRESS"
@@ -423,10 +423,10 @@ export function GoalCoursePage() {
                             : "border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-primary)]"
                       }`}
                     >
-                      <span className="text-[10px] font-bold opacity-70">
+                      <span className="shrink-0 text-[10px] font-bold opacity-70">
                         0{index + 1}
                       </span>
-                      <span className="max-w-[160px] truncate">{node.title}</span>
+                      <span>{node.title}</span>
                     </button>
                     {index < frameworkNodes.length - 1 && (
                       <span className="text-[11px] text-[var(--text-muted)]">→</span>
