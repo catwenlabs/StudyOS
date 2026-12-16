@@ -1,16 +1,10 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, X } from "lucide-react";
 import type { KnowledgeNodeDto, LearningGraphDto } from "@studyos/protocol";
 import { api } from "@/lib/api";
 import { graphQueryOptions, queryKeys } from "@/lib/queryClient";
-
-const YouthLearningGraph = lazy(() =>
-  import("@/components/graph/YouthLearningGraph").then((mod) => ({
-    default: mod.YouthLearningGraph,
-  }))
-);
 
 const STATUS_META: Record<
   KnowledgeNodeDto["status"],
@@ -47,8 +41,6 @@ export function GoalCoursePage() {
     graphQueryOptions(goalId)
   );
 
-  const [activeTab, setActiveTab] = useState<"course" | "graph">("course");
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [busyNodeId, setBusyNodeId] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [regenOpen, setRegenOpen] = useState(false);
@@ -57,11 +49,6 @@ export function GoalCoursePage() {
   const [regenSeconds, setRegenSeconds] = useState(0);
   const [regenError, setRegenError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  const selectedNode =
-    graph && selectedNodeId
-      ? graph.nodes.find((n) => n.id === selectedNodeId) ?? null
-      : null;
 
   useEffect(() => {
     if (!regenerating) {
@@ -163,9 +150,6 @@ export function GoalCoursePage() {
       edges: nextEdges,
     };
     queryClient.setQueryData(queryKeys.graph(goalId), optimistic);
-    if (selectedNodeId && toRemove.has(selectedNodeId)) {
-      setSelectedNodeId(null);
-    }
 
     try {
       await api.deleteNode(goalId, node.id);
@@ -211,8 +195,6 @@ export function GoalCoursePage() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.goals });
       void queryClient.invalidateQueries({ queryKey: queryKeys.activeSessions });
       void queryClient.invalidateQueries({ queryKey: queryKeys.todayReviews });
-      setSelectedNodeId(null);
-      setActiveTab("course");
       setRegenFeedback("");
       setRegenOpen(false);
     } catch (err) {
@@ -450,40 +432,18 @@ export function GoalCoursePage() {
           </div>
         )}
 
-        {/* Secondary View Switcher */}
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)]">
-          <div className="flex gap-6">
-            <button
-              type="button"
-              onClick={() => setActiveTab("course")}
-              className={`border-b-2 pb-3 text-sm font-semibold transition ${
-                activeTab === "course"
-                  ? "border-[var(--accent)] text-[var(--accent)]"
-                  : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              课程大纲
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("graph")}
-              className={`border-b-2 pb-3 text-sm font-semibold transition ${
-                activeTab === "graph"
-                  ? "border-[var(--accent)] text-[var(--accent)]"
-                  : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              知识图谱
-            </button>
-          </div>
-          <span className="pb-3 text-xs text-[var(--text-secondary)]">
+        {/* Course Outline Section Header */}
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+            课程大纲
+          </h2>
+          <span className="text-xs text-[var(--text-secondary)]">
             共 {graph.nodes.length} 节微课
           </span>
         </div>
 
-        {/* Tab 1: Course Outline */}
-        {activeTab === "course" ? (
-          <div className="space-y-3">
+        {/* Course Outline List */}
+        <div className="space-y-3">
             {(() => {
               let topLessonNum = 0;
               return graph.nodes.map((node) => {
@@ -581,115 +541,6 @@ export function GoalCoursePage() {
               });
             })()}
           </div>
-        ) : (
-          /* Tab 2: Lazy-loaded Knowledge Graph View */
-          <div className="grid gap-6 lg:grid-cols-12">
-            <div className="lg:col-span-12">
-              <div className="mb-3 flex flex-wrap items-center gap-4 text-xs text-[var(--text-secondary)]">
-                <span>实线箭头：前置依赖</span>
-                <span className="text-purple-600 dark:text-purple-400">
-                  虚线箭头：横向关联
-                </span>
-                <span>点击任意节点查看详情或直接进入课堂</span>
-              </div>
-              <Suspense
-                fallback={
-                  <div className="flex h-[520px] items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-sm text-[var(--text-secondary)]">
-                    正在加载知识图谱...
-                  </div>
-                }
-              >
-                <YouthLearningGraph
-                  nodes={graph.nodes}
-                  edges={graph.edges}
-                  selectedNodeId={selectedNode?.id ?? null}
-                  onSelectNode={(n) => setSelectedNodeId(n.id)}
-                  onClearSelection={() => setSelectedNodeId(null)}
-                  overlay={
-                    selectedNode ? (
-                      <div className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:p-6">
-                        <div
-                          className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border-strong)] md:hidden"
-                          aria-hidden="true"
-                        />
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent)]">
-                              难度 Lv.{selectedNode.difficulty}
-                            </span>
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_META[selectedNode.status].className}`}
-                            >
-                              {STATUS_META[selectedNode.status].label}
-                            </span>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-2">
-                            <span className="text-xs font-semibold text-[var(--text-secondary)]">
-                              掌握度 {selectedNode.masteryScore}%
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setSelectedNodeId(null)}
-                              title="收起详情面板"
-                              aria-label="收起详情面板"
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                            >
-                              <X className="h-3.5 w-3.5" aria-hidden="true" />
-                            </button>
-                          </div>
-                        </div>
-
-                        <h2 className="mt-3 text-lg font-semibold text-[var(--text-primary)]">
-                          {selectedNode.title}
-                        </h2>
-                        <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
-                          {selectedNode.summary}
-                        </p>
-
-                        <div className="mt-5 space-y-2.5">
-                          <button
-                            type="button"
-                            onClick={() => onStartLesson(selectedNode)}
-                            disabled={busyAction !== null}
-                            className="w-full rounded-xl bg-[var(--accent-solid)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
-                          >
-                            进入课堂
-                          </button>
-
-                          <div className="grid grid-cols-2 gap-2">
-                            <button
-                              type="button"
-                              onClick={() => onSkip(selectedNode)}
-                              disabled={
-                                busyAction !== null ||
-                                selectedNode.status === "SKIPPED"
-                              }
-                              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-2 text-xs font-medium disabled:opacity-40"
-                            >
-                              标记我已会
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => onExpand(selectedNode)}
-                              disabled={
-                                busyAction !== null ||
-                                getExpandDisabledReason(selectedNode) !== null
-                              }
-                              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-2 text-xs font-medium disabled:opacity-40"
-                            >
-                              {getExpandDisabledReason(selectedNode) ?? "拆细知识点"}
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ) : null
-                  }
-                />
-              </Suspense>
-            </div>
-          </div>
-        )}
       </main>
 
       {regenOpen && (
