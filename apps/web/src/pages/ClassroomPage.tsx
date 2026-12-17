@@ -484,7 +484,7 @@ export function ClassroomPage() {
 
       {/* Main Content */}
       <div className="mx-auto flex w-full max-w-6xl flex-1 gap-6 px-4 py-6 sm:px-6">
-        <div className="flex-1 space-y-5">
+        <div className="min-w-0 flex-1 space-y-5">
           {session.inBacktrack && session.backtrackTopic && (
             <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
               🔄 堂内前置无缝补课中：我们先花 1–2 轮补齐「{session.backtrackTopic}
@@ -632,7 +632,7 @@ export function ClassroomPage() {
                         type="button"
                         disabled={Boolean(startingSubNodeId)}
                         onClick={() => enterSubNodeLesson(child.id)}
-                        className="rounded-xl border border-emerald-200 bg-[var(--bg-card)] p-3 text-left transition hover:border-[var(--accent)] disabled:opacity-50 dark:border-emerald-800/60"
+                        className="w-full min-w-0 rounded-xl border border-emerald-200 bg-[var(--bg-card)] p-3 text-left transition hover:border-[var(--accent)] disabled:opacity-50 dark:border-emerald-800/60"
                       >
                         <p className="line-clamp-1 text-xs font-semibold text-[var(--text-primary)]">
                           {startingSubNodeId === child.id

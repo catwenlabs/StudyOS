@@ -329,11 +329,11 @@ export function GoalCoursePage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-6 py-6">
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-5 sm:px-6 sm:py-6">
         {/* 1-Minute Domain Framework Overview Banner */}
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs">
+        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-xs sm:p-6">
           <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-start">
-            <div className="space-y-2.5">
+            <div className="min-w-0 flex-1 space-y-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
                   1 分钟全景速览
@@ -358,7 +358,7 @@ export function GoalCoursePage() {
             </div>
 
             {nextRecommendedNode && (
-              <div className="shrink-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] p-4 lg:w-80">
+              <div className="w-full min-w-0 shrink-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] p-4 lg:w-80">
                 <p className="text-[11px] font-semibold text-[var(--accent)]">
                   {nextRecommendedNode.status === "IN_PROGRESS"
                     ? "继续当前课时"
@@ -392,12 +392,15 @@ export function GoalCoursePage() {
                   主干脉络：
                 </span>
                 {frameworkNodes.map((node, index) => (
-                  <div key={node.id} className="inline-flex items-center gap-1.5">
+                  <div
+                    key={node.id}
+                    className="inline-flex max-w-full items-center gap-1.5"
+                  >
                     <button
                       type="button"
                       disabled={busyAction !== null}
                       onClick={() => onStartLesson(node)}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-left text-xs font-medium transition hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-60 ${
+                      className={`inline-flex max-w-full items-center gap-1.5 rounded-2xl border px-3 py-1 text-left text-xs font-medium transition hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-60 ${
                         node.status === "MASTERED"
                           ? "border-emerald-200 bg-emerald-50/70 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-200"
                           : node.status === "IN_PROGRESS"
@@ -408,10 +411,12 @@ export function GoalCoursePage() {
                       <span className="shrink-0 text-[10px] font-bold opacity-70">
                         0{index + 1}
                       </span>
-                      <span>{node.title}</span>
+                      <span className="break-words">{node.title}</span>
                     </button>
                     {index < frameworkNodes.length - 1 && (
-                      <span className="text-[11px] text-[var(--text-muted)]">→</span>
+                      <span className="shrink-0 text-[11px] text-[var(--text-muted)]">
+                        →
+                      </span>
                     )}
                   </div>
                 ))}
@@ -454,9 +459,9 @@ export function GoalCoursePage() {
                 if (depth === 0) topLessonNum += 1;
                 const indentClass =
                   depth === 1
-                    ? "ml-6 border-dashed border-[var(--border-strong)]"
+                    ? "ml-4 border-dashed border-[var(--border-strong)] sm:ml-6"
                     : depth >= 2
-                      ? "ml-12 border-dashed border-[var(--border-strong)]"
+                      ? "ml-7 border-dashed border-[var(--border-strong)] sm:ml-12"
                       : "border-[var(--border-subtle)]";
 
                 return (

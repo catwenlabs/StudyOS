@@ -52,6 +52,7 @@
 @layer base {
   html,
   body {
+    overflow-x: clip;
     touch-action: manipulation;
     -webkit-text-size-adjust: 100%;
   }

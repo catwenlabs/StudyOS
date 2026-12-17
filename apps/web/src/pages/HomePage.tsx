@@ -526,9 +526,9 @@ export function HomePage() {
         )}
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-8 px-6 py-8">
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:space-y-8 sm:px-6 sm:py-8">
         {/* Quick Goal Creator */}
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs sm:p-8">
+        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-xs sm:p-8">
           <h1 className="text-2xl font-semibold">
             {activeProfile.name}，今天想学哪个领域？
           </h1>
@@ -553,14 +553,14 @@ export function HomePage() {
                 }
               }}
               placeholder={dynamicPlaceholder}
-              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-4 py-3 text-sm outline-none focus:border-[var(--accent)] sm:col-span-5"
+              className="w-full min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-4 py-3 text-sm outline-none focus:border-[var(--accent)] sm:col-span-5"
             />
             <input
               type="text"
               value={newObjective}
               onChange={(e) => setNewObjective(e.target.value)}
               placeholder="希望达到什么程度？（可选）"
-              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-4 py-3 text-sm outline-none focus:border-[var(--accent)] sm:col-span-5"
+              className="w-full min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-4 py-3 text-sm outline-none focus:border-[var(--accent)] sm:col-span-5"
             />
             <button
               type="submit"
@@ -586,12 +586,12 @@ export function HomePage() {
             </span>
           </div>
         ) : (
-          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 shadow-xs sm:p-6">
+          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-xs sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div
                 role="tablist"
                 aria-label="今日学习"
-                className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] p-1"
+                className="inline-flex max-w-full flex-wrap rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] p-1"
               >
                 <button
                   type="button"
@@ -680,7 +680,7 @@ export function HomePage() {
                       key={s.id}
                       to="/classroom/$sessionId"
                       params={{ sessionId: s.id }}
-                      className="group flex flex-col justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] p-4 transition hover:border-[var(--accent)]"
+                      className="group flex min-w-0 flex-col justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] p-4 transition hover:border-[var(--accent)]"
                     >
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)]">
@@ -690,8 +690,8 @@ export function HomePage() {
                           {s.goalTitle}
                         </p>
                       </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-[var(--text-muted)]">
+                      <div className="flex min-w-0 items-center justify-between gap-2 text-xs">
+                        <span className="truncate text-[var(--text-muted)]">
                           {STAGE_TEXT[s.dampStage] ?? "学习中"} · 已互动 {s.turnCount} 轮
                         </span>
                         <span className="shrink-0 font-semibold text-[var(--accent)]">
@@ -714,7 +714,7 @@ export function HomePage() {
                 ).map((r) => (
                   <div
                     key={r.nodeId}
-                    className="flex flex-col justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/50 p-4 dark:border-amber-800/60 dark:bg-amber-950/35"
+                    className="flex min-w-0 flex-col justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/50 p-4 dark:border-amber-800/60 dark:bg-amber-950/35"
                   >
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
@@ -724,8 +724,8 @@ export function HomePage() {
                         {r.goalTitle} · 掌握度 {r.masteryScore}%
                       </p>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-amber-700 dark:text-amber-300">
+                    <div className="flex min-w-0 items-center justify-between gap-2">
+                      <span className="truncate text-[11px] text-amber-700 dark:text-amber-300">
                         {r.status === "NEEDS_REVIEW" ? "薄弱待巩固" : "间隔复习到期"}
                       </span>
                       <button
@@ -785,7 +785,7 @@ export function HomePage() {
                 return (
                   <div
                     key={g.id}
-                    className="group relative flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--accent)]"
+                    className="group relative flex min-w-0 flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-[var(--accent)]"
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2">
@@ -838,16 +838,16 @@ export function HomePage() {
       {diagOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs dark:bg-black/65">
           <div className="flex max-h-[85vh] w-full max-w-lg flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] shadow-xl">
-            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
-              <div>
-                <p className="text-xs font-semibold text-[var(--accent)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3.5 sm:px-5 sm:py-4">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-semibold text-[var(--accent)]">
                   课前 1 分钟摸底 · {newTitle}
                 </p>
                 <h2 className="text-sm font-semibold text-[var(--text-primary)]">
                   先聊两句，为你量身定制最舒服的学习路线
                 </h2>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-2">
                 <button
                   type="button"
                   disabled={creatingGoal}
