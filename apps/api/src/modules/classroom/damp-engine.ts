@@ -6,6 +6,8 @@ export interface DampTurnEvaluation {
   isCorrect: boolean;
   isOralClaimOnly?: boolean; // e.g. user only said "懂了" without explanation
   isMetaControlRequest?: boolean; // e.g. "出题考考我" / "换种讲法" / "继续下一步"
+  isFeynmanTriggerRequest?: boolean; // e.g. user clicked "我来讲给你听" to start Feynman teach-back
+  usedPeek?: boolean; // learner peeked at masked notes during Solo Test (PROVE / QUICK_REVIEW)
   missingPrerequisiteTitle?: string | null;
   passedExplainCheck?: boolean;
 }
@@ -18,6 +20,7 @@ export interface DampStateInput {
   activeStrategy: TeachingStrategy;
   turnCount: number;
   consecutiveErrors: number;
+  feynmanProbeCount?: number;
   inBacktrack: boolean;
   backtrackTopic: string | null;
   hasPassedExplainGate: boolean;
@@ -28,6 +31,7 @@ export interface DampTransitionResult {
   nextStage: DampStage;
   nextStrategy: TeachingStrategy;
   consecutiveErrors: number;
+  feynmanProbeCount: number;
   inBacktrack: boolean;
   backtrackTopic: string | null;
   hasPassedExplainGate: boolean;
@@ -92,6 +96,7 @@ export function transitionDampState(
 ): DampTransitionResult {
   const isFramework = Boolean(state.isFrameworkOverview);
   const nextTurnCount = state.turnCount + 1;
+  const currentFeynmanProbeCount = state.feynmanProbeCount ?? 0;
   const consecutiveErrors = evalResult.isCorrect
     ? 0
     : state.consecutiveErrors + 1;
@@ -100,8 +105,25 @@ export function transitionDampState(
     state.hasPassedExplainGate ||
     (!evalResult.isOralClaimOnly &&
       !evalResult.isMetaControlRequest &&
+      !evalResult.isFeynmanTriggerRequest &&
+      !evalResult.usedPeek &&
       Boolean(evalResult.passedExplainCheck) &&
       evalResult.score >= 75);
+
+  // User-initiated Feynman teach-back trigger ("我来讲给你听")
+  if (evalResult.isFeynmanTriggerRequest) {
+    return {
+      nextStage: state.stage === "PROVE" ? "MASTER" : state.stage === "DIAGNOSE" || state.stage === "ANCHOR" ? "MASTER" : state.stage,
+      nextStrategy: "feynman_teachback",
+      consecutiveErrors: state.consecutiveErrors,
+      feynmanProbeCount: 0,
+      inBacktrack: false,
+      backtrackTopic: null,
+      hasPassedExplainGate: state.hasPassedExplainGate,
+      shouldComplete: false,
+      reason: "进入费曼反向教学：请用大白话讲给好奇的 12 岁初学者听，AI 将针对薄弱点追问一次「为什么」",
+    };
+  }
 
   // Meta control requests ("出题考考我", "换种讲法", "继续下一步") never complete or penalize
   if (evalResult.isMetaControlRequest) {
@@ -109,6 +131,7 @@ export function transitionDampState(
       nextStage: state.stage,
       nextStrategy: state.activeStrategy,
       consecutiveErrors: state.consecutiveErrors,
+      feynmanProbeCount: currentFeynmanProbeCount,
       inBacktrack: state.inBacktrack,
       backtrackTopic: state.backtrackTopic,
       hasPassedExplainGate: state.hasPassedExplainGate,
@@ -117,16 +140,33 @@ export function transitionDampState(
     };
   }
 
-  // Quick review mode: 1-3 turns fast check
+  // Quick review mode: 1-3 turns fast check (Solo Test enforced)
   if (state.mode === "QUICK_REVIEW") {
+    if (evalResult.usedPeek && nextTurnCount < 3) {
+      return {
+        nextStage: "PROVE",
+        nextStrategy: "feynman_teachback",
+        consecutiveErrors,
+        feynmanProbeCount: currentFeynmanProbeCount,
+        inBacktrack: false,
+        backtrackTopic: null,
+        hasPassedExplainGate: state.hasPassedExplainGate,
+        shouldComplete: false,
+        reason: "本轮偷看了历史笔记（开卷参考），请合上笔记再独立回忆答一题即可完成快测",
+      };
+    }
     if (
-      (evalResult.isCorrect && evalResult.score >= 75 && !evalResult.isOralClaimOnly) ||
+      (evalResult.isCorrect &&
+        evalResult.score >= 75 &&
+        !evalResult.isOralClaimOnly &&
+        !evalResult.usedPeek) ||
       nextTurnCount >= 3
     ) {
       return {
         nextStage: "COMPLETED",
         nextStrategy: state.activeStrategy,
         consecutiveErrors,
+        feynmanProbeCount: currentFeynmanProbeCount,
         inBacktrack: false,
         backtrackTopic: null,
         hasPassedExplainGate,
@@ -138,6 +178,7 @@ export function transitionDampState(
       nextStage: "PROVE",
       nextStrategy: "feynman_teachback",
       consecutiveErrors,
+      feynmanProbeCount: currentFeynmanProbeCount,
       inBacktrack: false,
       backtrackTopic: null,
       hasPassedExplainGate,
@@ -157,6 +198,7 @@ export function transitionDampState(
           "prerequisite_backtrack"
         ),
         consecutiveErrors: 0,
+        feynmanProbeCount: currentFeynmanProbeCount,
         inBacktrack: false,
         backtrackTopic: null,
         hasPassedExplainGate,
@@ -168,6 +210,7 @@ export function transitionDampState(
       nextStage: "MASTER",
       nextStrategy: "prerequisite_backtrack",
       consecutiveErrors,
+      feynmanProbeCount: currentFeynmanProbeCount,
       inBacktrack: true,
       backtrackTopic: state.backtrackTopic,
       hasPassedExplainGate,
@@ -183,6 +226,7 @@ export function transitionDampState(
       nextStage: "COMPLETED",
       nextStrategy: state.activeStrategy,
       consecutiveErrors,
+      feynmanProbeCount: currentFeynmanProbeCount,
       inBacktrack: false,
       backtrackTopic: null,
       hasPassedExplainGate,
@@ -200,6 +244,7 @@ export function transitionDampState(
         nextStage: "MASTER",
         nextStrategy: "prerequisite_backtrack",
         consecutiveErrors,
+        feynmanProbeCount: currentFeynmanProbeCount,
         inBacktrack: true,
         backtrackTopic: evalResult.missingPrerequisiteTitle,
         hasPassedExplainGate,
@@ -216,6 +261,7 @@ export function transitionDampState(
       nextStage: "MASTER",
       nextStrategy: downgraded,
       consecutiveErrors,
+      feynmanProbeCount: currentFeynmanProbeCount,
       inBacktrack: false,
       backtrackTopic: null,
       hasPassedExplainGate,
@@ -231,6 +277,7 @@ export function transitionDampState(
         nextStage: "PROVE",
         nextStrategy: isFramework ? "contrast_boundary" : "feynman_teachback",
         consecutiveErrors,
+        feynmanProbeCount: currentFeynmanProbeCount,
         inBacktrack: false,
         backtrackTopic: null,
         hasPassedExplainGate,
@@ -245,6 +292,7 @@ export function transitionDampState(
         isFramework ? "direct_explain" : "analogy_story"
       ),
       consecutiveErrors,
+      feynmanProbeCount: currentFeynmanProbeCount,
       inBacktrack: false,
       backtrackTopic: null,
       hasPassedExplainGate,
@@ -266,11 +314,12 @@ export function transitionDampState(
         nextStage: "PROVE",
         nextStrategy: "contrast_boundary",
         consecutiveErrors,
+        feynmanProbeCount: currentFeynmanProbeCount,
         inBacktrack: false,
         backtrackTopic: null,
         hasPassedExplainGate: true,
         shouldComplete: false,
-        reason: "核心要点与直觉已抓住，进入最后一步轻量确认",
+        reason: "核心要点与直觉已抓住，进入闭卷轻量验收",
       };
     }
 
@@ -282,6 +331,7 @@ export function transitionDampState(
         state.activeStrategy
       ),
       consecutiveErrors,
+      feynmanProbeCount: currentFeynmanProbeCount,
       inBacktrack: false,
       backtrackTopic: null,
       hasPassedExplainGate,
@@ -293,6 +343,50 @@ export function transitionDampState(
   }
 
   if (state.stage === "MASTER") {
+    // Feynman 2.0 two-turn curious-child probe:
+    // Turn 1 of Feynman: learner explains in plain words -> AI probes one "为什么？" follow-up
+    // Turn 2 of Feynman: learner patches the gap -> passes explain gate & advances to PROVE
+    if (
+      state.activeStrategy === "feynman_teachback" &&
+      !evalResult.isOralClaimOnly
+    ) {
+      if (
+        currentFeynmanProbeCount === 0 &&
+        evalResult.isCorrect &&
+        evalResult.score >= 70 &&
+        nextTurnCount < maxTurns - 1
+      ) {
+        return {
+          nextStage: "MASTER",
+          nextStrategy: "feynman_teachback",
+          consecutiveErrors,
+          feynmanProbeCount: 1,
+          inBacktrack: false,
+          backtrackTopic: null,
+          hasPassedExplainGate: state.hasPassedExplainGate,
+          shouldComplete: false,
+          reason: "费曼第 1 轮讲解很清晰！接下来 AI 将扮演好奇的 12 岁初学者，针对细节追问一次「为什么」",
+        };
+      }
+      if (
+        currentFeynmanProbeCount >= 1 &&
+        evalResult.isCorrect &&
+        evalResult.score >= 75
+      ) {
+        return {
+          nextStage: "PROVE",
+          nextStrategy: isFramework ? "contrast_boundary" : "counterexample_shock",
+          consecutiveErrors: 0,
+          feynmanProbeCount: currentFeynmanProbeCount + 1,
+          inBacktrack: false,
+          backtrackTopic: null,
+          hasPassedExplainGate: true,
+          shouldComplete: false,
+          reason: "通过 2 轮费曼追问检验！进入闭卷独立验收（PROVE）",
+        };
+      }
+    }
+
     // Framework overview mode: stay brisk (3-5 turns) once learner grasps role & boundaries
     if (isFramework) {
       if (evalResult.isOralClaimOnly) {
@@ -300,6 +394,7 @@ export function transitionDampState(
           nextStage: "MASTER",
           nextStrategy: "feynman_teachback",
           consecutiveErrors,
+          feynmanProbeCount: 0,
           inBacktrack: false,
           backtrackTopic: null,
           hasPassedExplainGate,
@@ -312,11 +407,12 @@ export function transitionDampState(
           nextStage: "PROVE",
           nextStrategy: "contrast_boundary",
           consecutiveErrors,
+          feynmanProbeCount: currentFeynmanProbeCount,
           inBacktrack: false,
           backtrackTopic: null,
           hasPassedExplainGate: true,
           shouldComplete: false,
-          reason: "核心脉络已理清，进入最后一步确认",
+          reason: "核心脉络已理清，进入闭卷独立验收",
         };
       }
     }
@@ -328,11 +424,12 @@ export function transitionDampState(
         nextStage: "MASTER",
         nextStrategy: "feynman_teachback",
         consecutiveErrors,
+        feynmanProbeCount: 0,
         inBacktrack: false,
         backtrackTopic: null,
         hasPassedExplainGate,
         shouldComplete: false,
-        reason: "触发费曼复述检验：确认已讲过的内容真正内化",
+        reason: "触发费曼反向教学：请用大白话讲给好奇的 12 岁初学者听，确认真正内化",
       };
     }
 
@@ -341,11 +438,12 @@ export function transitionDampState(
         nextStage: "PROVE",
         nextStrategy: "counterexample_shock",
         consecutiveErrors,
+        feynmanProbeCount: currentFeynmanProbeCount,
         inBacktrack: false,
         backtrackTopic: null,
         hasPassedExplainGate,
         shouldComplete: false,
-        reason: "通过防伪懂检验，进入陌生情境迁移验证（PROVE）",
+        reason: "通过防伪懂检验，进入闭卷独立验收（PROVE）",
       };
     }
 
@@ -357,6 +455,7 @@ export function transitionDampState(
         state.activeStrategy
       ),
       consecutiveErrors,
+      feynmanProbeCount: currentFeynmanProbeCount,
       inBacktrack: false,
       backtrackTopic: null,
       hasPassedExplainGate,
@@ -366,6 +465,20 @@ export function transitionDampState(
   }
 
   if (state.stage === "PROVE") {
+    if (evalResult.usedPeek) {
+      return {
+        nextStage: "PROVE",
+        nextStrategy: state.activeStrategy,
+        consecutiveErrors,
+        feynmanProbeCount: currentFeynmanProbeCount,
+        inBacktrack: false,
+        backtrackTopic: null,
+        hasPassedExplainGate,
+        shouldComplete: false,
+        reason: "本轮偷看了历史笔记（开卷参考），请保持闭卷状态再独立完成一轮验收即可通关",
+      };
+    }
+
     if (
       evalResult.isCorrect &&
       evalResult.score >= 75 &&
@@ -376,13 +489,14 @@ export function transitionDampState(
         nextStage: "COMPLETED",
         nextStrategy: state.activeStrategy,
         consecutiveErrors: 0,
+        feynmanProbeCount: currentFeynmanProbeCount,
         inBacktrack: false,
         backtrackTopic: null,
         hasPassedExplainGate: true,
         shouldComplete: true,
         reason: isFramework
-          ? "本节核心内容已掌握，课堂完成（如需深挖可在课程页细化章节）"
-          : "迁移验证通过，微课堂圆满结算",
+          ? "闭卷验收通过，本节核心内容已掌握（如需深挖可在课程页细化章节）"
+          : "闭卷独立验收通过，微课堂圆满结算",
       };
     }
 
@@ -390,6 +504,7 @@ export function transitionDampState(
       nextStage: "MASTER",
       nextStrategy: isFramework ? "contrast_boundary" : "counterexample_shock",
       consecutiveErrors,
+      feynmanProbeCount: currentFeynmanProbeCount,
       inBacktrack: false,
       backtrackTopic: null,
       hasPassedExplainGate,
@@ -402,6 +517,7 @@ export function transitionDampState(
     nextStage: "COMPLETED",
     nextStrategy: state.activeStrategy,
     consecutiveErrors,
+    feynmanProbeCount: currentFeynmanProbeCount,
     inBacktrack: false,
     backtrackTopic: null,
     hasPassedExplainGate,

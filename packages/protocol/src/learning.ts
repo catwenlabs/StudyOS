@@ -73,6 +73,25 @@ export const LearningGoalSummaryDtoSchema = z.object({
 });
 export type LearningGoalSummaryDto = z.infer<typeof LearningGoalSummaryDtoSchema>;
 
+export const FlashcardDtoSchema = z.object({
+  id: z.string(),
+  front: z.string(),
+  back: z.string(),
+  difficulty: z.enum(["hard", "medium", "easy"]).default("medium"),
+  createdAt: z.string().optional(),
+});
+export type FlashcardDto = z.infer<typeof FlashcardDtoSchema>;
+
+export const MistakeRecordDtoSchema = z.object({
+  id: z.string(),
+  question: z.string(),
+  learnerAnswer: z.string(),
+  misconceptionTag: z.string().nullable().default(null),
+  correctionHint: z.string(),
+  createdAt: z.string(),
+});
+export type MistakeRecordDto = z.infer<typeof MistakeRecordDtoSchema>;
+
 export const KnowledgeNodeDtoSchema = z.object({
   id: z.string(),
   goalId: z.string(),
@@ -87,6 +106,8 @@ export const KnowledgeNodeDtoSchema = z.object({
   reviewStage: z.number(),
   nextReviewAt: z.string().nullable(),
   lastStudiedAt: z.string().nullable(),
+  flashcards: z.array(FlashcardDtoSchema).default([]),
+  mistakes: z.array(MistakeRecordDtoSchema).default([]),
 });
 export type KnowledgeNodeDto = z.infer<typeof KnowledgeNodeDtoSchema>;
 
@@ -125,6 +146,7 @@ export const RespondClassroomRequestSchema = z.object({
   message: z.string().min(1, "请输入回复内容").max(4000),
   questionId: z.string().optional(),
   selectedChoiceIds: z.array(z.string()).optional(),
+  usedPeek: z.boolean().optional(),
 });
 export type RespondClassroomRequest = z.infer<typeof RespondClassroomRequestSchema>;
 
@@ -156,9 +178,12 @@ export const ClassroomSessionDtoSchema = z.object({
   activeStrategy: TeachingStrategySchema,
   turnCount: z.number(),
   consecutiveErrors: z.number(),
+  feynmanProbeCount: z.number().default(0),
   inBacktrack: z.boolean(),
   backtrackTopic: z.string().nullable(),
   summaryMarkdown: z.string().nullable(),
+  flashcards: z.array(FlashcardDtoSchema).default([]),
+  mistakes: z.array(MistakeRecordDtoSchema).default([]),
   status: SessionStatusSchema,
   startedAt: z.string(),
   completedAt: z.string().nullable(),

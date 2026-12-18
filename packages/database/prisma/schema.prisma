@@ -173,10 +173,12 @@ model KnowledgeNode {
   status        NodeStatus @default(NOT_STARTED)
   masteryScore  Int        @default(0) // 0..100
   confidence    Float      @default(0) // 0..1
-  reviewStage   Int        @default(0) // 0: +1d, 1: +3d, 2: +7d, 3: +14d
-  nextReviewAt  DateTime?
-  lastStudiedAt DateTime?
-  createdAt     DateTime   @default(now())
+  reviewStage    Int        @default(0) // 0: +1d, 1: +3d, 2: +7d, 3: +14d
+  nextReviewAt   DateTime?
+  lastStudiedAt  DateTime?
+  flashcardsJson Json?
+  mistakesJson   Json?
+  createdAt      DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
   goal          LearningGoal       @relation(fields: [goalId], references: [id], onDelete: Cascade)
@@ -218,6 +220,7 @@ model ClassroomSession {
   activeStrategy    String        @default("direct_explain")
   turnCount         Int           @default(0)
   consecutiveErrors Int           @default(0)
+  feynmanProbeCount Int           @default(0)
   inBacktrack       Boolean       @default(false)
   backtrackTopic    String?
   summaryMarkdown   String?

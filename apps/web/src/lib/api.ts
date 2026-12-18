@@ -8,6 +8,7 @@ import type {
   CreateProfileRequest,
   DiagnoseCourseRequest,
   DiagnoseCourseResponse,
+  FlashcardDto,
   KnowledgeNodeDto,
   LearnerHabitProfileDto,
   LearnerProfileDto,
@@ -209,6 +210,7 @@ export interface ClassroomSseHandlers {
     dampStage: string;
     activeStrategy: string;
     turnCount: number;
+    feynmanProbeCount?: number;
     inBacktrack: boolean;
     backtrackTopic: string | null;
     reason: string;
@@ -223,6 +225,7 @@ export interface ClassroomSseHandlers {
   onSessionCompleted?: (payload: {
     summaryMarkdown: string;
     nextRecommendedNodeId: string | null;
+    flashcards?: FlashcardDto[];
   }) => void;
   onError?: (payload: { code: string; message: string }) => void;
   onDone?: (payload: { turnId: string }) => void;
@@ -385,6 +388,7 @@ export const api = {
       masteryScore: number;
       status: string;
       nextRecommendedNodeId: string | null;
+      flashcards?: FlashcardDto[];
     }>(`/classrooms/${sessionId}/complete`, { method: "POST" }),
 
   // Habits & Reviews

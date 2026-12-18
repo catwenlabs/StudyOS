@@ -1163,7 +1163,15 @@ export class GoalsService {
     reviewStage: number;
     nextReviewAt: Date | null;
     lastStudiedAt: Date | null;
+    flashcardsJson?: unknown;
+    mistakesJson?: unknown;
   }): KnowledgeNodeDto {
+    const flashcards = Array.isArray(node.flashcardsJson)
+      ? (node.flashcardsJson as KnowledgeNodeDto["flashcards"])
+      : [];
+    const mistakes = Array.isArray(node.mistakesJson)
+      ? (node.mistakesJson as KnowledgeNodeDto["mistakes"])
+      : [];
     return {
       id: node.id,
       goalId: node.goalId,
@@ -1178,6 +1186,8 @@ export class GoalsService {
       reviewStage: node.reviewStage,
       nextReviewAt: node.nextReviewAt?.toISOString() ?? null,
       lastStudiedAt: node.lastStudiedAt?.toISOString() ?? null,
+      flashcards,
+      mistakes,
     };
   }
 

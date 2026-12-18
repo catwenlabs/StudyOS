@@ -7,6 +7,8 @@ import {
   type ClassroomSessionDto,
   type ClassroomTurnDto,
   type CreateClassroomRequest,
+  type FlashcardDto,
+  type MistakeRecordDto,
   type RespondClassroomRequest,
   type TeachingBlock,
   type TeachingStrategy,
@@ -44,6 +46,7 @@ export interface TurnRespondOutcome {
     dampStage: DampStage;
     activeStrategy: TeachingStrategy;
     turnCount: number;
+    feynmanProbeCount: number;
     inBacktrack: boolean;
     backtrackTopic: string | null;
     reason: string;
@@ -57,6 +60,7 @@ export interface TurnRespondOutcome {
   sessionCompleted: {
     summaryMarkdown: string;
     nextRecommendedNodeId: string | null;
+    flashcards: FlashcardDto[];
   } | null;
 }
 
@@ -278,6 +282,78 @@ function isMetaControlRequestHeuristic(message: string): boolean {
   );
 }
 
+function isFeynmanTriggerRequestHeuristic(message: string): boolean {
+  const trimmed = message.trim();
+  if (trimmed.length > 60) return false;
+  return (
+    /^(我想用费曼学习法|我来讲给你听|让我讲给你听|开启费曼|费曼反向教学|费曼检验)/.test(
+      trimmed
+    ) ||
+    /用自己的话讲给你听.*追问/.test(trimmed)
+  );
+}
+
+function parseFlashcards(raw: unknown): FlashcardDto[] {
+  if (!Array.isArray(raw)) return [];
+  const valid: FlashcardDto[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const front = typeof obj.front === "string" ? obj.front.trim() : "";
+    const back = typeof obj.back === "string" ? obj.back.trim() : "";
+    if (!front || !back) continue;
+    const diff = obj.difficulty === "hard" || obj.difficulty === "easy" ? obj.difficulty : "medium";
+    valid.push({
+      id: typeof obj.id === "string" && obj.id ? obj.id : `fc_${randomUUID().slice(0, 8)}`,
+      front,
+      back,
+      difficulty: diff,
+      createdAt: typeof obj.createdAt === "string" ? obj.createdAt : undefined,
+    });
+  }
+  const rank = { hard: 0, medium: 1, easy: 2 };
+  return valid.sort((a, b) => rank[a.difficulty] - rank[b.difficulty]).slice(0, 6);
+}
+
+function parseMistakes(raw: unknown): MistakeRecordDto[] {
+  if (!Array.isArray(raw)) return [];
+  const valid: MistakeRecordDto[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const question = typeof obj.question === "string" ? obj.question.trim() : "";
+    const learnerAnswer = typeof obj.learnerAnswer === "string" ? obj.learnerAnswer.trim() : "";
+    if (!question || !learnerAnswer) continue;
+    valid.push({
+      id: typeof obj.id === "string" && obj.id ? obj.id : `err_${randomUUID().slice(0, 8)}`,
+      question,
+      learnerAnswer,
+      misconceptionTag: typeof obj.misconceptionTag === "string" ? obj.misconceptionTag : null,
+      correctionHint: typeof obj.correctionHint === "string" ? obj.correctionHint : "",
+      createdAt: typeof obj.createdAt === "string" ? obj.createdAt : new Date().toISOString(),
+    });
+  }
+  return valid.slice(-8);
+}
+
+function extractLastInteractiveQuestion(
+  turns: Array<{ role: string; blocksJson: unknown }>
+): string {
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const turn = turns[i];
+    if (turn.role !== "TUTOR" || !Array.isArray(turn.blocksJson)) continue;
+    for (const raw of turn.blocksJson) {
+      if (!raw || typeof raw !== "object") continue;
+      const b = raw as Record<string, unknown>;
+      if (b.type === "quiz" && typeof b.stem === "string") return b.stem;
+      if (b.type === "socratic_prompt" && typeof b.question === "string") return b.question;
+      if (b.type === "feynman_check" && typeof b.prompt === "string") return b.prompt;
+      if (b.type === "tap_choice" && typeof b.prompt === "string") return b.prompt;
+    }
+  }
+  return "";
+}
+
 @Injectable()
 export class ClassroomService {
   private readonly logger = new Logger(ClassroomService.name);
@@ -404,6 +480,8 @@ export class ClassroomService {
       dampStage: initial.stage,
       activeStrategy: initial.strategy,
       mode: input.mode,
+      nodeMistakes: parseMistakes(node.mistakesJson),
+      nodeFlashcards: parseFlashcards(node.flashcardsJson),
       habit,
     });
 
@@ -463,9 +541,12 @@ export class ClassroomService {
       activeStrategy: session.activeStrategy as TeachingStrategy,
       turnCount: session.turnCount,
       consecutiveErrors: session.consecutiveErrors,
+      feynmanProbeCount: session.feynmanProbeCount,
       inBacktrack: session.inBacktrack,
       backtrackTopic: session.backtrackTopic,
       summaryMarkdown: session.summaryMarkdown,
+      flashcards: parseFlashcards(session.node.flashcardsJson),
+      mistakes: parseMistakes(session.node.mistakesJson),
       status: session.status,
       startedAt: session.startedAt.toISOString(),
       completedAt: session.completedAt?.toISOString() ?? null,
@@ -530,6 +611,7 @@ export class ClassroomService {
           message: input.message.trim(),
           questionId: input.questionId ?? null,
           selectedChoiceIds: input.selectedChoiceIds ?? [],
+          usedPeek: Boolean(input.usedPeek),
         },
       },
     });
@@ -553,6 +635,35 @@ export class ClassroomService {
         .map((e) => e.targetNode.title),
     ];
 
+    const trimmedMessage = input.message.trim();
+    const isChoiceAnswer =
+      (input.selectedChoiceIds?.length ?? 0) > 0 ||
+      trimmedMessage.startsWith("我的选择：");
+    const isFeynmanTrigger =
+      !isChoiceAnswer && isFeynmanTriggerRequestHeuristic(trimmedMessage);
+    const isMetaControl =
+      !isChoiceAnswer &&
+      !isFeynmanTrigger &&
+      isMetaControlRequestHeuristic(trimmedMessage);
+    const usedPeek =
+      Boolean(input.usedPeek) &&
+      (session.dampStage === "PROVE" || session.mode === "QUICK_REVIEW");
+
+    const nodeMistakes = parseMistakes(session.node.mistakesJson);
+    const nodeFlashcards = parseFlashcards(session.node.flashcardsJson);
+
+    // Determine effective Feynman probe context for drafting the next tutor turn
+    const draftStrategy: TeachingStrategy = isFeynmanTrigger
+      ? "feynman_teachback"
+      : (session.activeStrategy as TeachingStrategy);
+    const draftFeynmanProbeCount = isFeynmanTrigger
+      ? 0
+      : session.activeStrategy === "feynman_teachback" &&
+          session.feynmanProbeCount === 0 &&
+          !isMetaControl
+        ? 1
+        : session.feynmanProbeCount;
+
     // Step 1: Evaluate learner response & draft tutor payload
     const llmResult = await this.evaluateAndDraftTurn({
       accountId,
@@ -560,34 +671,44 @@ export class ClassroomService {
       habit,
       prerequisiteTitles,
       relatedTitles,
-      learnerMessage: input.message.trim(),
+      learnerMessage: trimmedMessage,
       hasPassedExplainGate,
+      overrideStrategy: draftStrategy,
+      overrideFeynmanProbeCount: draftFeynmanProbeCount,
+      nodeMistakes,
+      nodeFlashcards,
+      usedPeek,
     });
 
-    const trimmedMessage = input.message.trim();
-    const isChoiceAnswer =
-      (input.selectedChoiceIds?.length ?? 0) > 0 ||
-      trimmedMessage.startsWith("我的选择：");
-    const isMetaControl =
-      !isChoiceAnswer && isMetaControlRequestHeuristic(trimmedMessage);
     // Only treat short, non-substantive replies as oral-only claims; never penalize
-    // quiz choices, meta control requests, or substantive explanations (>= 16 chars).
+    // quiz choices, meta control requests, Feynman triggers, or substantive explanations (>= 16 chars).
     const oralOnly =
       !isChoiceAnswer &&
       !isMetaControl &&
+      !isFeynmanTrigger &&
       trimmedMessage.length < 16 &&
       (isOralClaimOnlyHeuristic(trimmedMessage) ||
         Boolean(llmResult.evaluation.isOralClaimOnly));
 
+    const effectiveScore = oralOnly
+      ? Math.min(55, llmResult.evaluation.score)
+      : usedPeek
+        ? Math.min(68, llmResult.evaluation.score)
+        : llmResult.evaluation.score;
+
     const evalForStateMachine: DampTurnEvaluation = {
-      score: oralOnly ? Math.min(55, llmResult.evaluation.score) : llmResult.evaluation.score,
+      score: effectiveScore,
       isCorrect: oralOnly ? false : llmResult.evaluation.isCorrect,
       isOralClaimOnly: oralOnly,
       isMetaControlRequest: isMetaControl,
+      isFeynmanTriggerRequest: isFeynmanTrigger,
+      usedPeek,
       missingPrerequisiteTitle: llmResult.evaluation.missingPrerequisiteTitle,
       passedExplainCheck:
         !oralOnly &&
         !isMetaControl &&
+        !isFeynmanTrigger &&
+        !usedPeek &&
         (Boolean(llmResult.evaluation.passedExplainCheck) ||
           llmResult.evaluation.dimension === "EXPLAIN" ||
           llmResult.evaluation.dimension === "TRANSFER"),
@@ -601,6 +722,7 @@ export class ClassroomService {
         activeStrategy: session.activeStrategy as TeachingStrategy,
         turnCount: session.turnCount,
         consecutiveErrors: session.consecutiveErrors,
+        feynmanProbeCount: session.feynmanProbeCount,
         inBacktrack: session.inBacktrack,
         backtrackTopic: session.backtrackTopic,
         hasPassedExplainGate,
@@ -609,8 +731,8 @@ export class ClassroomService {
       evalForStateMachine
     );
 
-    // Record structured evidence (skip for meta control requests like "出题考考我")
-    if (!isMetaControl) {
+    // Record structured evidence (skip for meta control & Feynman trigger requests)
+    if (!isMetaControl && !isFeynmanTrigger) {
       await this.prisma.learningEvidence.create({
         data: {
           profileId,
@@ -618,11 +740,41 @@ export class ClassroomService {
           sessionId: session.id,
           dimension: llmResult.evaluation.dimension,
           score: evalForStateMachine.score,
-          confidence: oralOnly ? 0.3 : 0.75,
+          confidence: oralOnly ? 0.3 : usedPeek ? 0.45 : 0.75,
           misconceptionTag: llmResult.evaluation.misconceptionTag ?? null,
           strategyUsed: session.activeStrategy,
         },
       });
+
+      // Record concrete mistake for future QUICK_REVIEW targeted re-testing
+      if (!evalForStateMachine.isCorrect || evalForStateMachine.score < 65) {
+        const lastQuestion = extractLastInteractiveQuestion(session.turns);
+        if (lastQuestion && !oralOnly) {
+          const firstExplanation = llmResult.blocks.find(
+            (b) => b.type === "explanation"
+          );
+          const correctionHint =
+            firstExplanation && firstExplanation.type === "explanation"
+              ? firstExplanation.markdown.slice(0, 160)
+              : llmResult.evaluation.misconceptionTag || "需要重新厘清核心因果";
+          const nextMistakes: MistakeRecordDto[] = [
+            ...nodeMistakes.filter((m) => m.question !== lastQuestion),
+            {
+              id: `err_${randomUUID().slice(0, 8)}`,
+              question: lastQuestion.slice(0, 260),
+              learnerAnswer: trimmedMessage.slice(0, 220),
+              misconceptionTag: llmResult.evaluation.misconceptionTag ?? null,
+              correctionHint,
+              createdAt: new Date().toISOString(),
+            },
+          ].slice(-8);
+
+          await this.prisma.knowledgeNode.update({
+            where: { id: session.nodeId },
+            data: { mistakesJson: nextMistakes as unknown as object },
+          });
+        }
+      }
     }
 
     // If backtrack triggered on a known prerequisite node in the graph, mark it NEEDS_REVIEW
@@ -693,6 +845,7 @@ export class ClassroomService {
         activeStrategy: transition.nextStrategy,
         turnCount: session.turnCount + 1,
         consecutiveErrors: transition.consecutiveErrors,
+        feynmanProbeCount: transition.feynmanProbeCount,
         inBacktrack: transition.inBacktrack,
         backtrackTopic: transition.backtrackTopic,
         status: transition.shouldComplete ? "COMPLETED" : "ACTIVE",
@@ -702,11 +855,25 @@ export class ClassroomService {
     });
 
     let nextRecommendedNodeId: string | null = null;
+    let generatedFlashcards: FlashcardDto[] = [];
     if (transition.shouldComplete) {
       nextRecommendedNodeId = await this.findNextRecommendedNode(
         session.goalId,
         session.nodeId
       );
+      generatedFlashcards = await this.generateAndSaveNodeFlashcards({
+        accountId,
+        nodeId: session.nodeId,
+        goalTitle: session.goal.title,
+        nodeTitle: session.node.title,
+        nodeSummary: session.node.summary,
+        turns: [
+          ...session.turns,
+          { role: "LEARNER", rawText: trimmedMessage, blocksJson: null },
+          { role: "TUTOR", rawText: null, blocksJson: finalBlocks },
+        ],
+        mistakes: nodeMistakes,
+      });
       // Fire-and-forget post-session habit distillation
       void this.habitsService.distillFromSession(accountId, session.id);
     }
@@ -726,6 +893,7 @@ export class ClassroomService {
         dampStage: transition.nextStage,
         activeStrategy: transition.nextStrategy,
         turnCount: session.turnCount + 1,
+        feynmanProbeCount: transition.feynmanProbeCount,
         inBacktrack: transition.inBacktrack,
         backtrackTopic: transition.backtrackTopic,
         reason: transition.reason,
@@ -740,6 +908,7 @@ export class ClassroomService {
         ? {
             summaryMarkdown: summaryMarkdown!,
             nextRecommendedNodeId,
+            flashcards: generatedFlashcards,
           }
         : null,
     };
@@ -752,7 +921,11 @@ export class ClassroomService {
   ) {
     const session = await this.prisma.classroomSession.findFirst({
       where: { id: sessionId, profileId },
-      include: { node: true },
+      include: {
+        goal: { select: { title: true } },
+        node: true,
+        turns: { orderBy: { turnIndex: "asc" } },
+      },
     });
     if (!session) {
       throw new NotFoundException("微课堂会话不存在");
@@ -778,6 +951,20 @@ export class ClassroomService {
       },
     });
 
+    const existingFlashcards = parseFlashcards(session.node.flashcardsJson);
+    const flashcards =
+      existingFlashcards.length > 0
+        ? existingFlashcards
+        : await this.generateAndSaveNodeFlashcards({
+            accountId,
+            nodeId: session.nodeId,
+            goalTitle: session.goal.title,
+            nodeTitle: session.node.title,
+            nodeSummary: session.node.summary,
+            turns: session.turns,
+            mistakes: parseMistakes(session.node.mistakesJson),
+          });
+
     // Non-blocking background post-lesson deep analysis & habit distillation
     void this.habitsService.distillFromSession(accountId, session.id);
     const nextRecommendedNodeId = await this.findNextRecommendedNode(
@@ -791,7 +978,102 @@ export class ClassroomService {
       masteryScore: updatedNode?.masteryScore ?? session.node.masteryScore,
       status: updatedNode?.status ?? session.node.status,
       nextRecommendedNodeId,
+      flashcards,
     };
+  }
+
+  private async generateAndSaveNodeFlashcards(input: {
+    accountId: string;
+    nodeId: string;
+    goalTitle: string;
+    nodeTitle: string;
+    nodeSummary: string;
+    turns: Array<{ role: string; rawText: string | null; blocksJson: unknown }>;
+    mistakes: MistakeRecordDto[];
+  }): Promise<FlashcardDto[]> {
+    const nowIso = new Date().toISOString();
+    const fallbackCards: FlashcardDto[] = (
+      [
+        {
+          id: `fc_${randomUUID().slice(0, 8)}`,
+          front: `「${input.nodeTitle}」最核心解决什么问题？背后最关键的因果逻辑是什么？`,
+          back: input.nodeSummary,
+          difficulty: "hard" as const,
+          createdAt: nowIso,
+        },
+        ...input.mistakes.slice(0, 2).map((m) => ({
+          id: `fc_${randomUUID().slice(0, 8)}`,
+          front: `【易错重温】${m.question}`,
+          back: m.correctionHint || `注意避开误区：${m.misconceptionTag ?? "概念混淆"}`,
+          difficulty: "hard" as const,
+          createdAt: nowIso,
+        })),
+        {
+          id: `fc_${randomUUID().slice(0, 8)}`,
+          front: `如果要用一句话向零基础朋友解释「${input.nodeTitle}」，你会怎么打比方？`,
+          back: `先说清「${input.nodeTitle}」的作用与边界，再举一个日常场景对照：${input.nodeSummary}`,
+          difficulty: "medium" as const,
+          createdAt: nowIso,
+        },
+      ] satisfies FlashcardDto[]
+    ).slice(0, 4);
+
+    let cards = fallbackCards;
+    try {
+      const compactTurns = input.turns
+        .slice(-14)
+        .map((t) => `${t.role}: ${t.rawText ?? JSON.stringify(t.blocksJson ?? []).slice(0, 320)}`)
+        .join("\n");
+      const mistakeContext =
+        input.mistakes.length > 0
+          ? `\n本节答错/薄弱点：\n${input.mistakes
+              .slice(0, 4)
+              .map((m, i) => `${i + 1}. 题：${m.question}｜错因：${m.misconceptionTag ?? m.correctionHint}`)
+              .join("\n")}`
+          : "";
+
+      const { data } = await this.ai.chatJson<{
+        flashcards?: Array<{
+          front?: string;
+          back?: string;
+          difficulty?: "hard" | "medium" | "easy";
+        }>;
+      }>({
+        accountId: input.accountId,
+        tier: "fast",
+        temperature: 0.35,
+        systemPrompt: [
+          "你是 StudyOS 间隔复习记忆卡提炼专家。严格返回合法 JSON。",
+          "请将本节微课堂最值得记住的 3~5 个知识点整理为记忆卡片，把最难掌握或学习者曾答错的知识放在最前面（difficulty 优先 hard -> medium -> easy）。",
+          "每张卡片：front 为精准提问（≤60字，不剧透答案），back 为清晰凝练的核心解答与记忆锚点（≤120字）。",
+          '返回格式：{ "flashcards": [{ "front": "...", "back": "...", "difficulty": "hard|medium|easy" }] }',
+        ].join("\n"),
+        userPrompt: `课程：${input.goalTitle}\n当前节点：${input.nodeTitle}（${input.nodeSummary}）\n课堂记录：\n${compactTurns}${mistakeContext}`,
+      });
+
+      const parsed = parseFlashcards(
+        (data.flashcards ?? []).map((c) => ({
+          ...c,
+          id: `fc_${randomUUID().slice(0, 8)}`,
+          createdAt: nowIso,
+        }))
+      );
+      if (parsed.length > 0) {
+        cards = parsed;
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg !== "DEMO_MODE_NO_API_KEY") {
+        this.logger.warn(`Flashcard generation fallback for node ${input.nodeId}: ${msg}`);
+      }
+    }
+
+    await this.prisma.knowledgeNode.update({
+      where: { id: input.nodeId },
+      data: { flashcardsJson: cards as unknown as object },
+    });
+
+    return cards;
   }
 
   private async findNextRecommendedNode(
@@ -832,6 +1114,8 @@ export class ClassroomService {
     dampStage: DampStage;
     activeStrategy: TeachingStrategy;
     mode: "LEARN" | "QUICK_REVIEW";
+    nodeMistakes?: MistakeRecordDto[];
+    nodeFlashcards?: FlashcardDto[];
     habit: {
       preferredStrategies: string[];
       interestAnchors: string[];
@@ -851,6 +1135,7 @@ export class ClassroomService {
 
       const systemPrompt = assembleSystemPrompt({
         isFrameworkOverview: input.isFrameworkOverview,
+        mode: input.mode,
         learnerName: input.learnerName,
         learnerIdentity: input.learnerIdentity,
         learnerBackgroundBio: input.learnerBackgroundBio,
@@ -862,8 +1147,11 @@ export class ClassroomService {
         relatedTitles: input.relatedTitles,
         dampStage: input.dampStage,
         activeStrategy: input.activeStrategy,
+        feynmanProbeCount: 0,
         inBacktrack: false,
         backtrackTopic: null,
+        nodeMistakes: input.nodeMistakes,
+        nodeFlashcards: input.nodeFlashcards,
         cardDiversity,
         habit: input.habit,
       });
@@ -941,6 +1229,7 @@ export class ClassroomService {
       dampStage: DampStage;
       activeStrategy: string;
       turnCount: number;
+      feynmanProbeCount: number;
       inBacktrack: boolean;
       backtrackTopic: string | null;
       profile: {
@@ -964,6 +1253,11 @@ export class ClassroomService {
     relatedTitles: string[];
     learnerMessage: string;
     hasPassedExplainGate: boolean;
+    overrideStrategy?: TeachingStrategy;
+    overrideFeynmanProbeCount?: number;
+    nodeMistakes?: MistakeRecordDto[];
+    nodeFlashcards?: FlashcardDto[];
+    usedPeek?: boolean;
   }): Promise<{
     evaluation: {
       dimension: EvidenceDimension;
@@ -978,16 +1272,23 @@ export class ClassroomService {
     summaryMarkdown: string | null;
   }> {
     try {
+      const effectiveStrategy =
+        input.overrideStrategy ??
+        (input.session.activeStrategy as TeachingStrategy);
+      const effectiveFeynmanProbeCount =
+        input.overrideFeynmanProbeCount ?? input.session.feynmanProbeCount;
+
       const cardDiversity = buildCardDiversityPlan({
         turns: input.session.turns,
         dampStage: input.session.dampStage,
-        activeStrategy: input.session.activeStrategy as TeachingStrategy,
+        activeStrategy: effectiveStrategy,
         isFrameworkOverview: !input.session.node.parentNodeId,
         learnerMessage: input.learnerMessage,
       });
 
       const systemPrompt = assembleSystemPrompt({
         isFrameworkOverview: !input.session.node.parentNodeId,
+        mode: input.session.mode,
         learnerName: input.session.profile.name,
         learnerIdentity: input.session.profile.identity,
         learnerBackgroundBio: input.session.profile.backgroundBio,
@@ -998,9 +1299,12 @@ export class ClassroomService {
         prerequisiteTitles: input.prerequisiteTitles,
         relatedTitles: input.relatedTitles,
         dampStage: input.session.dampStage,
-        activeStrategy: input.session.activeStrategy as TeachingStrategy,
+        activeStrategy: effectiveStrategy,
+        feynmanProbeCount: effectiveFeynmanProbeCount,
         inBacktrack: input.session.inBacktrack,
         backtrackTopic: input.session.backtrackTopic,
+        nodeMistakes: input.nodeMistakes,
+        nodeFlashcards: input.nodeFlashcards,
         cardDiversity,
         habit: input.habit,
       });
@@ -1021,7 +1325,11 @@ export class ClassroomService {
         temperature: 0.45,
         fastInteractive: true,
         systemPrompt,
-        userPrompt: `最近课堂对话：\n${historyText}\n\n学习者最新回复：${input.learnerMessage}\n\n请先客观评估该回复，并输出下一批 TeachingBlock。`,
+        userPrompt: `最近课堂对话：\n${historyText}\n\n学习者最新回复：${input.learnerMessage}${
+          input.usedPeek
+            ? "\n\n【注意】学习者本轮在闭卷验收时点击了「偷看笔记」，请温和提醒并换一道类似但不重复的闭卷检验题，让他合上笔记独立完成。"
+            : ""
+        }\n\n请先客观评估该回复，并输出下一批 TeachingBlock。`,
         review: {
           scene: "classroom_turn",
           contextSummary: `课程：${input.session.goal.title}；当前课时：${input.session.node.title}；阶段：${input.session.dampStage}；学习者刚刚说：${input.learnerMessage.slice(0, 160)}`,

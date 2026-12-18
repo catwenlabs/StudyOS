@@ -11,6 +11,7 @@ import {
   queryKeys,
 } from "@/lib/queryClient";
 import { TeachingBlockRenderer } from "@/components/blocks/TeachingBlockRenderer";
+import { FlashcardDeck } from "@/components/blocks/FlashcardDeck";
 
 const STAGE_LABEL: Record<string, string> = {
   DIAGNOSE: "摸底了解",
@@ -96,6 +97,19 @@ const ClassroomComposer = memo(function ClassroomComposer({
           >
             出题考考我
           </button>
+          <button
+            type="button"
+            disabled={sending}
+            onClick={() =>
+              onSubmit({
+                message:
+                  "我想用费曼学习法，用自己的话讲给你听，请你扮演好奇的初学者听我讲并追问漏洞。",
+              })
+            }
+            className="shrink-0 rounded-full border border-indigo-200 bg-indigo-50/70 px-3 py-1 text-xs font-medium text-indigo-700 hover:border-indigo-400 hover:bg-indigo-100/70 disabled:opacity-40 dark:border-indigo-800/70 dark:bg-indigo-950/40 dark:text-indigo-300 dark:hover:bg-indigo-900/50"
+          >
+            🗣️ 我来讲给你听（费曼）
+          </button>
           {masteryScore >= 80 && (
             <button
               type="button"
@@ -154,6 +168,8 @@ export function ClassroomPage() {
   const [completedNextNodeId, setCompletedNextNodeId] = useState<string | null | undefined>(
     undefined
   );
+  const [peekingNotes, setPeekingNotes] = useState(false);
+  const [usedPeekThisTurn, setUsedPeekThisTurn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
@@ -166,6 +182,8 @@ export function ClassroomPage() {
     setExpandingCurrent(false);
     setStartingSubNodeId(null);
     setCompletedNextNodeId(undefined);
+    setPeekingNotes(false);
+    setUsedPeekThisTurn(false);
   }, [sessionId]);
 
   const currentNodeChildren = useMemo(() => {
@@ -283,78 +301,87 @@ export function ClassroomPage() {
       }));
 
       const collectedBlocks: TeachingBlock[] = [];
+      const peekFlag = usedPeekThisTurn;
+      setPeekingNotes(false);
+      setUsedPeekThisTurn(false);
 
       try {
-        await api.respondClassroomSse(current.id, payload, {
-          onStageUpdate: (u) => {
-            setStageReason(u.reason);
-            updateCachedSession((prev) => ({
-              ...prev,
-              dampStage: u.dampStage as ClassroomSessionDto["dampStage"],
-              activeStrategy: u.activeStrategy as ClassroomSessionDto["activeStrategy"],
-              turnCount: u.turnCount,
-              inBacktrack: u.inBacktrack,
-              backtrackTopic: u.backtrackTopic,
-            }));
-          },
-          onBlock: (blk) => {
-            collectedBlocks.push(blk);
-            setStreamingBlocks([...collectedBlocks]);
-          },
-          onMasteryPreview: (m) => {
-            updateCachedSession((prev) => ({
-              ...prev,
-              nodeMasteryScore: m.masteryScore,
-              nodeConfidence: m.confidence,
-              nodeStatus: m.status as ClassroomSessionDto["nodeStatus"],
-            }));
-          },
-          onSessionCompleted: (done) => {
-            setCompletedNextNodeId(done.nextRecommendedNodeId);
-            updateCachedSession((prev) => ({
-              ...prev,
-              status: "COMPLETED",
-              dampStage: "COMPLETED",
-              summaryMarkdown: done.summaryMarkdown,
-            }));
-            void queryClient.invalidateQueries({ queryKey: queryKeys.goals });
-            void queryClient.invalidateQueries({ queryKey: queryKeys.activeSessions });
-            void queryClient.invalidateQueries({
-              queryKey: queryKeys.graph(current.goalId),
-            });
-            void queryClient.invalidateQueries({ queryKey: queryKeys.habits });
-          },
-          onError: (e) => {
-            setError(e.message);
-          },
-          onDone: (d) => {
-            updateCachedSession((prev) => ({
-              ...prev,
-              turns: [
-                ...prev.turns,
-                {
-                  id: d.turnId,
-                  turnIndex: prev.turns.length + 1,
-                  role: "TUTOR",
-                  rawText: null,
-                  blocks: collectedBlocks,
-                  strategyUsed: prev.activeStrategy,
-                  dampStage: prev.dampStage,
-                  createdAt: new Date().toISOString(),
-                },
-              ],
-            }));
-            setStreamingBlocks([]);
-            void queryClient.invalidateQueries({ queryKey: queryKeys.activeSessions });
-          },
-        });
+        await api.respondClassroomSse(
+          current.id,
+          { ...payload, usedPeek: peekFlag || undefined },
+          {
+            onStageUpdate: (u) => {
+              setStageReason(u.reason);
+              updateCachedSession((prev) => ({
+                ...prev,
+                dampStage: u.dampStage as ClassroomSessionDto["dampStage"],
+                activeStrategy: u.activeStrategy as ClassroomSessionDto["activeStrategy"],
+                turnCount: u.turnCount,
+                feynmanProbeCount: u.feynmanProbeCount ?? prev.feynmanProbeCount,
+                inBacktrack: u.inBacktrack,
+                backtrackTopic: u.backtrackTopic,
+              }));
+            },
+            onBlock: (blk) => {
+              collectedBlocks.push(blk);
+              setStreamingBlocks([...collectedBlocks]);
+            },
+            onMasteryPreview: (m) => {
+              updateCachedSession((prev) => ({
+                ...prev,
+                nodeMasteryScore: m.masteryScore,
+                nodeConfidence: m.confidence,
+                nodeStatus: m.status as ClassroomSessionDto["nodeStatus"],
+              }));
+            },
+            onSessionCompleted: (done) => {
+              setCompletedNextNodeId(done.nextRecommendedNodeId);
+              updateCachedSession((prev) => ({
+                ...prev,
+                status: "COMPLETED",
+                dampStage: "COMPLETED",
+                summaryMarkdown: done.summaryMarkdown,
+                flashcards: done.flashcards ?? prev.flashcards,
+              }));
+              void queryClient.invalidateQueries({ queryKey: queryKeys.goals });
+              void queryClient.invalidateQueries({ queryKey: queryKeys.activeSessions });
+              void queryClient.invalidateQueries({
+                queryKey: queryKeys.graph(current.goalId),
+              });
+              void queryClient.invalidateQueries({ queryKey: queryKeys.habits });
+            },
+            onError: (e) => {
+              setError(e.message);
+            },
+            onDone: (d) => {
+              updateCachedSession((prev) => ({
+                ...prev,
+                turns: [
+                  ...prev.turns,
+                  {
+                    id: d.turnId,
+                    turnIndex: prev.turns.length + 1,
+                    role: "TUTOR",
+                    rawText: null,
+                    blocks: collectedBlocks,
+                    strategyUsed: prev.activeStrategy,
+                    dampStage: prev.dampStage,
+                    createdAt: new Date().toISOString(),
+                  },
+                ],
+              }));
+              setStreamingBlocks([]);
+              void queryClient.invalidateQueries({ queryKey: queryKeys.activeSessions });
+            },
+          }
+        );
       } catch (err) {
         setError(err instanceof Error ? err.message : "发送回复失败");
       } finally {
         setSending(false);
       }
     },
-    [queryClient, sessionId, sending, updateCachedSession]
+    [queryClient, sessionId, sending, updateCachedSession, usedPeekThisTurn]
   );
 
   const onManualComplete = useCallback(async () => {
@@ -372,6 +399,7 @@ export function ClassroomPage() {
         dampStage: "COMPLETED",
         summaryMarkdown: res.summaryMarkdown,
         nodeMasteryScore: res.masteryScore,
+        flashcards: res.flashcards ?? prev.flashcards,
       }));
       void queryClient.invalidateQueries({ queryKey: queryKeys.goals });
       void queryClient.invalidateQueries({ queryKey: queryKeys.activeSessions });
@@ -440,6 +468,14 @@ export function ClassroomPage() {
   }
 
   const isCompleted = session.status === "COMPLETED";
+  const isSoloTestActive =
+    !isCompleted &&
+    (session.dampStage === "PROVE" || session.mode === "QUICK_REVIEW");
+  const hasHistoricalNotesToMask = isSoloTestActive && session.turns.length > 1;
+  const isFeynmanFollowUp =
+    !isCompleted &&
+    session.activeStrategy === "feynman_teachback" &&
+    (session.feynmanProbeCount ?? 0) >= 1;
 
   return (
     <div className="flex min-h-[calc(100vh-3.5rem)] flex-col">
@@ -492,6 +528,42 @@ export function ClassroomPage() {
             </div>
           )}
 
+          {isFeynmanFollowUp && (
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/80 px-4 py-3 text-xs font-medium text-indigo-900 dark:border-indigo-800/70 dark:bg-indigo-950/40 dark:text-indigo-200">
+              🧒 费曼 2.0 追问轮：AI 正扮演好奇的 12 岁初学者，针对你刚才讲解中的模糊点追问一次「为什么」——讲清这一步即通过费曼检验！
+            </div>
+          )}
+
+          {isSoloTestActive && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-violet-200 bg-violet-50/80 px-4 py-3 text-xs text-violet-900 dark:border-violet-800/70 dark:bg-violet-950/40 dark:text-violet-200">
+              <div className="space-y-0.5">
+                <p className="font-semibold">
+                  🔒 闭卷独立验收中（打破流畅错觉）
+                </p>
+                <p className="text-[11px] text-violet-700/90 dark:text-violet-300/90">
+                  {hasHistoricalNotesToMask
+                    ? peekingNotes
+                      ? "你已展开历史笔记（本轮将标记为开卷参考，不计入高分通关）。"
+                      : "上方历史讲解已自动遮罩，请脱离笔记独立回忆并作答。"
+                    : "请不翻笔记，直接依靠记忆独立完成本轮验收。"}
+                </p>
+              </div>
+              {hasHistoricalNotesToMask && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !peekingNotes;
+                    setPeekingNotes(next);
+                    if (next) setUsedPeekThisTurn(true);
+                  }}
+                  className="shrink-0 rounded-lg border border-violet-300 bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold text-violet-800 hover:bg-violet-100/60 dark:border-violet-700 dark:text-violet-200 dark:hover:bg-violet-900/50"
+                >
+                  {peekingNotes ? "🔒 重新遮罩笔记" : "👀 偷看一眼笔记"}
+                </button>
+              )}
+            </div>
+          )}
+
           {stageReason && (
             <div className="rounded-lg bg-[var(--bg-elevated)] px-3 py-1.5 text-[11px] text-[var(--text-secondary)]">
               💡 教学提示：{stageReason}
@@ -501,6 +573,35 @@ export function ClassroomPage() {
           {session.turns.map((turn, idx) => {
             const isLatestTutorTurn =
               idx === session.turns.length - 1 && turn.role === "TUTOR";
+            const isMaskedHistory =
+              hasHistoricalNotesToMask &&
+              !peekingNotes &&
+              idx < session.turns.length - 1;
+
+            if (isMaskedHistory) {
+              return (
+                <div
+                  key={turn.id}
+                  className="relative overflow-hidden rounded-xl border border-dashed border-violet-200/80 bg-[var(--bg-elevated)]/60 px-4 py-2.5 dark:border-violet-800/50"
+                >
+                  <div className="pointer-events-none select-none blur-sm opacity-35">
+                    <p className="truncate text-xs">
+                      {turn.role === "LEARNER"
+                        ? turn.rawText
+                        : `历史讲解内容（第 ${turn.turnIndex} 轮）`}
+                    </p>
+                  </div>
+                  <div className="absolute inset-0 flex items-center justify-between px-4 text-[11px] text-[var(--text-muted)]">
+                    <span>
+                      🔒 第 {turn.turnIndex} 轮
+                      {turn.role === "LEARNER" ? "你的历史回答" : "历史讲解笔记"}
+                      已闭卷遮罩
+                    </span>
+                  </div>
+                </div>
+              );
+            }
+
             if (turn.role === "LEARNER") {
               return (
                 <div key={turn.id} className="flex justify-end">
@@ -619,6 +720,8 @@ export function ClassroomPage() {
                   返回课程全景
                 </Link>
               </div>
+
+              <FlashcardDeck cards={session.flashcards ?? []} />
 
               {currentNodeChildren.length > 0 && (
                 <div className="mt-4 border-t border-emerald-200/80 pt-4 dark:border-emerald-800/60">

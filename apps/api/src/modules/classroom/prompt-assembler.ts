@@ -1,9 +1,10 @@
-import type { DampStage, FeedbackStyle, PacePreference } from "@studyos/database";
-import type { TeachingStrategy } from "@studyos/protocol";
+import type { DampStage, FeedbackStyle, PacePreference, SessionMode } from "@studyos/database";
+import type { FlashcardDto, MistakeRecordDto, TeachingStrategy } from "@studyos/protocol";
 import type { CardDiversityPlan } from "./card-diversity";
 
 export interface PromptAssemblyInput {
   isFrameworkOverview: boolean;
+  mode?: SessionMode;
   learnerName: string;
   learnerIdentity?: string | null;
   learnerBackgroundBio?: string | null;
@@ -15,8 +16,11 @@ export interface PromptAssemblyInput {
   relatedTitles: string[];
   dampStage: DampStage;
   activeStrategy: TeachingStrategy;
+  feynmanProbeCount?: number;
   inBacktrack: boolean;
   backtrackTopic: string | null;
+  nodeMistakes?: MistakeRecordDto[];
+  nodeFlashcards?: FlashcardDto[];
   cardDiversity?: CardDiversityPlan;
   habit: {
     preferredStrategies: string[];
@@ -88,16 +92,51 @@ export function assembleSystemPrompt(input: PromptAssemblyInput): string {
     .filter(Boolean)
     .join("\n");
 
+  const feynmanDirective =
+    input.activeStrategy === "feynman_teachback"
+      ? (input.feynmanProbeCount ?? 0) >= 1
+        ? "【费曼 2.0 · 好奇初学者追问轮】请扮演一个充满好奇心的 12 岁初学者：先用一句话肯定学习者刚才讲明白的地方，然后专门挑出他解释里最模糊的一个术语、逻辑跳步或未说清的因果，用 feynman_check 块追问 1 个具体问题（「为什么会这样？」或「能举个生活里的例子吗？」）。严禁打包多问。"
+        : "【费曼 2.0 · 反向教学开场】请扮演一个充满好奇心的 12 岁初学者，用 feynman_check 块邀请学习者完全用大白话把刚才的核心概念讲给你听（targetAudience 设为「充满好奇心的 12 岁初学者」），不要提前剧透标准答案。"
+      : "";
+
+  const soloTestDirective =
+    input.dampStage === "PROVE" || input.mode === "QUICK_REVIEW"
+      ? "【闭卷独立验收中】当前学习者界面已自动遮罩历史讲解卡片。请出 1 道能检验独立回忆或陌生情境迁移的题目，不要在题干中直接剧透定义或答案。"
+      : "";
+
   const layer4State = [
     "# 当前 D-A-M-P 状态与强制策略",
     `当前阶段：${input.dampStage}`,
     `本轮强制策略：${input.activeStrategy} — ${STRATEGY_INSTRUCTIONS[input.activeStrategy]}`,
+    feynmanDirective,
+    soloTestDirective,
     input.inBacktrack && input.backtrackTopic
       ? `【堂内前置补课中】请先针对前置概念「${input.backtrackTopic}」做简短补课。`
       : "",
   ]
     .filter(Boolean)
     .join("\n");
+
+  const reviewFocusLines: string[] = [];
+  if (input.mode === "QUICK_REVIEW") {
+    if (input.nodeMistakes && input.nodeMistakes.length > 0) {
+      reviewFocusLines.push(
+        "【间隔复习重点：历史错题优先重考】学习者此前在本节答错过以下内容，请优先围绕这些易错点重新出题检验（换个场景或问法，确认真正补齐漏洞）：",
+        ...input.nodeMistakes.slice(0, 4).map(
+          (m, idx) =>
+            `${idx + 1}. 曾错题目：${m.question.slice(0, 100)}｜当时回答：${m.learnerAnswer.slice(0, 80)}${m.misconceptionTag ? `｜错因：${m.misconceptionTag}` : ""}`
+        )
+      );
+    }
+    if (input.nodeFlashcards && input.nodeFlashcards.length > 0) {
+      reviewFocusLines.push(
+        "【本节沉淀的难点记忆卡（难题置顶）】可优先抽取前 2 张高难卡作为快测切入点：",
+        ...input.nodeFlashcards.slice(0, 3).map(
+          (c, idx) => `${idx + 1}. [${c.difficulty}] Q: ${c.front}（核心要点：${c.back.slice(0, 80)}）`
+        )
+      );
+    }
+  }
 
   const layer5Knowledge = [
     "# 当前学习节点上下文",
@@ -109,6 +148,7 @@ export function assembleSystemPrompt(input: PromptAssemblyInput): string {
     `节点简介：${input.nodeSummary}`,
     `前置知识点：${input.prerequisiteTitles.join("、") || "无"}`,
     `横向关联知识点：${input.relatedTitles.join("、") || "无"}`,
+    ...reviewFocusLines,
   ]
     .filter(Boolean)
     .join("\n");

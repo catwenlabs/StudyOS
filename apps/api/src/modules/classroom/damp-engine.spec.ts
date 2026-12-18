@@ -207,4 +207,110 @@ describe("D-A-M-P Engine", () => {
     assert.equal(res.nextStage, "COMPLETED");
     assert.equal(res.shouldComplete, true);
   });
+
+  it("switches immediately into Feynman 2.0 on user-initiated trigger", () => {
+    const res = transitionDampState(
+      {
+        mode: "LEARN",
+        isFrameworkOverview: true,
+        stage: "ANCHOR",
+        activeStrategy: "direct_explain",
+        turnCount: 1,
+        consecutiveErrors: 0,
+        feynmanProbeCount: 0,
+        inBacktrack: false,
+        backtrackTopic: null,
+        hasPassedExplainGate: false,
+        preferredStrategies: [],
+      },
+      { score: 70, isCorrect: true, isFeynmanTriggerRequest: true }
+    );
+    assert.equal(res.nextStage, "MASTER");
+    assert.equal(res.nextStrategy, "feynman_teachback");
+    assert.equal(res.feynmanProbeCount, 0);
+    assert.equal(res.shouldComplete, false);
+  });
+
+  it("runs a 2-turn curious-child Feynman probe before advancing to PROVE", () => {
+    const turn1 = transitionDampState(
+      {
+        mode: "LEARN",
+        isFrameworkOverview: false,
+        stage: "MASTER",
+        activeStrategy: "feynman_teachback",
+        turnCount: 3,
+        consecutiveErrors: 0,
+        feynmanProbeCount: 0,
+        inBacktrack: false,
+        backtrackTopic: null,
+        hasPassedExplainGate: false,
+        preferredStrategies: [],
+      },
+      { score: 82, isCorrect: true, passedExplainCheck: true }
+    );
+    assert.equal(turn1.nextStage, "MASTER");
+    assert.equal(turn1.nextStrategy, "feynman_teachback");
+    assert.equal(turn1.feynmanProbeCount, 1);
+    assert.equal(turn1.hasPassedExplainGate, false);
+    assert.equal(turn1.shouldComplete, false);
+
+    const turn2 = transitionDampState(
+      {
+        mode: "LEARN",
+        isFrameworkOverview: false,
+        stage: "MASTER",
+        activeStrategy: "feynman_teachback",
+        turnCount: 4,
+        consecutiveErrors: 0,
+        feynmanProbeCount: 1,
+        inBacktrack: false,
+        backtrackTopic: null,
+        hasPassedExplainGate: false,
+        preferredStrategies: [],
+      },
+      { score: 86, isCorrect: true, passedExplainCheck: true }
+    );
+    assert.equal(turn2.nextStage, "PROVE");
+    assert.equal(turn2.feynmanProbeCount, 2);
+    assert.equal(turn2.hasPassedExplainGate, true);
+    assert.equal(turn2.shouldComplete, false);
+  });
+
+  it("blocks Solo Test completion when learner peeked at masked notes in PROVE or QUICK_REVIEW", () => {
+    const provePeek = transitionDampState(
+      {
+        mode: "LEARN",
+        isFrameworkOverview: false,
+        stage: "PROVE",
+        activeStrategy: "counterexample_shock",
+        turnCount: 5,
+        consecutiveErrors: 0,
+        feynmanProbeCount: 2,
+        inBacktrack: false,
+        backtrackTopic: null,
+        hasPassedExplainGate: true,
+        preferredStrategies: [],
+      },
+      { score: 68, isCorrect: true, usedPeek: true }
+    );
+    assert.equal(provePeek.nextStage, "PROVE");
+    assert.equal(provePeek.shouldComplete, false);
+
+    const reviewPeek = transitionDampState(
+      {
+        mode: "QUICK_REVIEW",
+        stage: "PROVE",
+        activeStrategy: "feynman_teachback",
+        turnCount: 0,
+        consecutiveErrors: 0,
+        inBacktrack: false,
+        backtrackTopic: null,
+        hasPassedExplainGate: false,
+        preferredStrategies: [],
+      },
+      { score: 68, isCorrect: true, usedPeek: true }
+    );
+    assert.equal(reviewPeek.nextStage, "PROVE");
+    assert.equal(reviewPeek.shouldComplete, false);
+  });
 });
