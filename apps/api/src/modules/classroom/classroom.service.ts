@@ -37,6 +37,7 @@ interface LlmTutorTurnPayload {
     missingPrerequisiteTitle?: string | null;
   };
   blocks?: unknown[];
+  feynmanRefinedNote?: string | null;
   summaryMarkdown?: string | null;
 }
 
@@ -56,6 +57,7 @@ export interface TurnRespondOutcome {
     masteryScore: number;
     confidence: number;
     status: string;
+    feynmanExplanation?: string | null;
   };
   sessionCompleted: {
     summaryMarkdown: string;
@@ -87,6 +89,27 @@ function normalizeRawBlock(raw: Record<string, unknown>): Record<string, unknown
   } else if (obj.type === "feynman_check") {
     obj.prompt = obj.prompt ?? obj.question ?? obj.text ?? "";
     obj.targetAudience = obj.targetAudience ?? "零基础的朋友";
+    if (obj.round !== "initial" && obj.round !== "followup") {
+      delete obj.round;
+    }
+    if (Array.isArray(obj.jargonSpotted)) {
+      const cleaned = obj.jargonSpotted
+        .map((x) => String(x).trim())
+        .filter(Boolean)
+        .slice(0, 4);
+      if (cleaned.length > 0) {
+        obj.jargonSpotted = cleaned;
+      } else {
+        delete obj.jargonSpotted;
+      }
+    } else {
+      delete obj.jargonSpotted;
+    }
+    if (typeof obj.clarityTip === "string" && obj.clarityTip.trim()) {
+      obj.clarityTip = obj.clarityTip.trim();
+    } else {
+      delete obj.clarityTip;
+    }
   } else if (obj.type === "quiz") {
     obj.questionId = obj.questionId ?? `q_${randomUUID().slice(0, 6)}`;
     const rawType = String(obj.questionType ?? "").toLowerCase();
@@ -482,6 +505,7 @@ export class ClassroomService {
       mode: input.mode,
       nodeMistakes: parseMistakes(node.mistakesJson),
       nodeFlashcards: parseFlashcards(node.flashcardsJson),
+      existingFeynmanExplanation: node.feynmanExplanation,
       habit,
     });
 
@@ -536,6 +560,7 @@ export class ClassroomService {
       nodeMasteryScore: session.node.masteryScore,
       nodeConfidence: session.node.confidence,
       nodeStatus: session.node.status,
+      nodeFeynmanExplanation: session.node.feynmanExplanation ?? null,
       mode: session.mode,
       dampStage: session.dampStage,
       activeStrategy: session.activeStrategy as TeachingStrategy,
@@ -792,6 +817,31 @@ export class ClassroomService {
       }
     }
 
+    // Persist learner's own plain-language Feynman explanation when passing an explain check
+    let savedFeynmanExplanation: string | null =
+      session.node.feynmanExplanation ?? null;
+    if (
+      !isMetaControl &&
+      !isFeynmanTrigger &&
+      !oralOnly &&
+      !isChoiceAnswer &&
+      !usedPeek &&
+      evalForStateMachine.score >= 75 &&
+      (evalForStateMachine.passedExplainCheck ||
+        session.activeStrategy === "feynman_teachback")
+    ) {
+      const candidate =
+        llmResult.feynmanRefinedNote?.trim() ||
+        (trimmedMessage.length >= 16 ? trimmedMessage : null);
+      if (candidate) {
+        savedFeynmanExplanation = candidate.slice(0, 320);
+        await this.prisma.knowledgeNode.update({
+          where: { id: session.nodeId },
+          data: { feynmanExplanation: savedFeynmanExplanation },
+        });
+      }
+    }
+
     // Recalculate node mastery
     let updatedNode =
       session.mode === "QUICK_REVIEW" && transition.shouldComplete
@@ -903,6 +953,7 @@ export class ClassroomService {
         masteryScore: updatedNode.masteryScore,
         confidence: updatedNode.confidence,
         status: updatedNode.status,
+        feynmanExplanation: savedFeynmanExplanation,
       },
       sessionCompleted: transition.shouldComplete
         ? {
@@ -1116,6 +1167,7 @@ export class ClassroomService {
     mode: "LEARN" | "QUICK_REVIEW";
     nodeMistakes?: MistakeRecordDto[];
     nodeFlashcards?: FlashcardDto[];
+    existingFeynmanExplanation?: string | null;
     habit: {
       preferredStrategies: string[];
       interestAnchors: string[];
@@ -1152,6 +1204,7 @@ export class ClassroomService {
         backtrackTopic: null,
         nodeMistakes: input.nodeMistakes,
         nodeFlashcards: input.nodeFlashcards,
+        existingFeynmanExplanation: input.existingFeynmanExplanation,
         cardDiversity,
         habit: input.habit,
       });
@@ -1239,7 +1292,12 @@ export class ClassroomService {
         backgroundBio: string | null;
       };
       goal: { title: string; diagnosticContext: string | null };
-      node: { title: string; summary: string; parentNodeId: string | null };
+      node: {
+        title: string;
+        summary: string;
+        parentNodeId: string | null;
+        feynmanExplanation: string | null;
+      };
       turns: Array<{ role: string; rawText: string | null; blocksJson: unknown }>;
     };
     habit: {
@@ -1269,6 +1327,7 @@ export class ClassroomService {
       missingPrerequisiteTitle?: string | null;
     };
     blocks: TeachingBlock[];
+    feynmanRefinedNote: string | null;
     summaryMarkdown: string | null;
   }> {
     try {
@@ -1305,6 +1364,7 @@ export class ClassroomService {
         backtrackTopic: input.session.backtrackTopic,
         nodeMistakes: input.nodeMistakes,
         nodeFlashcards: input.nodeFlashcards,
+        existingFeynmanExplanation: input.session.node.feynmanExplanation,
         cardDiversity,
         habit: input.habit,
       });
@@ -1371,6 +1431,11 @@ export class ClassroomService {
           Array.isArray(data.blocks) ? data.blocks : [],
           "我们继续深入探索这个概念。"
         ),
+        feynmanRefinedNote:
+          typeof data.feynmanRefinedNote === "string" &&
+          data.feynmanRefinedNote.trim()
+            ? data.feynmanRefinedNote.trim()
+            : null,
         summaryMarkdown: data.summaryMarkdown ?? null,
       };
     } catch (err) {
@@ -1442,6 +1507,10 @@ export class ClassroomService {
               hint: "试着写出“因为……所以……”的因果链。",
             },
           ],
+      feynmanRefinedNote:
+        hasSubstantiveAnswer && stage !== "DIAGNOSE"
+          ? learnerMessage.slice(0, 160)
+          : null,
       summaryMarkdown: `已完成「${nodeTitle}」微课堂核心推导与迁移验证，掌握度已同步更新至学习图谱。`,
     };
   }

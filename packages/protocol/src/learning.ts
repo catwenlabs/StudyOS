@@ -108,6 +108,7 @@ export const KnowledgeNodeDtoSchema = z.object({
   lastStudiedAt: z.string().nullable(),
   flashcards: z.array(FlashcardDtoSchema).default([]),
   mistakes: z.array(MistakeRecordDtoSchema).default([]),
+  feynmanExplanation: z.string().nullable().default(null),
 });
 export type KnowledgeNodeDto = z.infer<typeof KnowledgeNodeDtoSchema>;
 
@@ -173,6 +174,7 @@ export const ClassroomSessionDtoSchema = z.object({
   nodeMasteryScore: z.number(),
   nodeConfidence: z.number(),
   nodeStatus: NodeStatusSchema,
+  nodeFeynmanExplanation: z.string().nullable().default(null),
   mode: SessionModeSchema,
   dampStage: DampStageSchema,
   activeStrategy: TeachingStrategySchema,

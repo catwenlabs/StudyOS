@@ -63,6 +63,15 @@ describe("HabitMerger & TeachingBlock protocol", () => {
       { id: "5", type: "socratic_prompt", question: "为什么？" },
       { id: "6", type: "feynman_check", prompt: "讲给我听", targetAudience: "小朋友" },
       {
+        id: "6b",
+        type: "feynman_check",
+        prompt: "等等，你刚才说的『贴现』具体是指什么呀？",
+        targetAudience: "充满好奇心的 12 岁初学者",
+        round: "followup",
+        jargonSpotted: ["贴现"],
+        clarityTip: "试试用“明年的 100 块折算成今天值多少钱”来打比方。",
+      },
+      {
         id: "7",
         type: "quiz",
         questionId: "q1",

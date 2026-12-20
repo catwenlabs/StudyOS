@@ -121,6 +121,9 @@ export const FeynmanCheckBlockSchema = z.object({
   type: z.literal("feynman_check"),
   prompt: z.string(),
   targetAudience: z.string(),
+  round: z.enum(["initial", "followup"]).optional(),
+  jargonSpotted: z.array(z.string()).max(4).optional(),
+  clarityTip: z.string().optional(),
 });
 
 export const QuizBlockSchema = z.object({

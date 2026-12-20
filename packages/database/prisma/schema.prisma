@@ -176,9 +176,10 @@ model KnowledgeNode {
   reviewStage    Int        @default(0) // 0: +1d, 1: +3d, 2: +7d, 3: +14d
   nextReviewAt   DateTime?
   lastStudiedAt  DateTime?
-  flashcardsJson Json?
-  mistakesJson   Json?
-  createdAt      DateTime   @default(now())
+  flashcardsJson     Json?
+  mistakesJson       Json?
+  feynmanExplanation String?
+  createdAt          DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
   goal          LearningGoal       @relation(fields: [goalId], references: [id], onDelete: Cascade)

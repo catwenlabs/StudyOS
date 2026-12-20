@@ -501,26 +501,68 @@ export const TeachingBlockRenderer = memo(function TeachingBlockRenderer({
         </div>
       );
 
-    case "feynman_check":
+    case "feynman_check": {
+      const isFollowup = block.round === "followup";
       return (
-        <div className="rounded-xl border border-purple-200 bg-purple-50/60 p-5 dark:border-purple-800/70 dark:bg-purple-950/35">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wide text-purple-700 dark:text-purple-300">
-              费曼检验 · 防伪懂关卡
+        <div
+          className={`rounded-xl border p-5 ${
+            isFollowup
+              ? "border-fuchsia-300 bg-fuchsia-50/60 dark:border-fuchsia-800/70 dark:bg-fuchsia-950/35"
+              : "border-purple-200 bg-purple-50/60 dark:border-purple-800/70 dark:bg-purple-950/35"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p
+              className={`text-xs font-semibold uppercase tracking-wide ${
+                isFollowup
+                  ? "text-fuchsia-700 dark:text-fuchsia-300"
+                  : "text-purple-700 dark:text-purple-300"
+              }`}
+            >
+              {isFollowup
+                ? "🎭 费曼听众追问 · 打磨大白话"
+                : "🗣️ 费曼检验 · 讲明白才算真懂"}
             </p>
             <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-medium text-purple-800 dark:bg-purple-900/70 dark:text-purple-200">
-              讲给：{block.targetAudience}
+              听众：{block.targetAudience}
             </span>
           </div>
+
+          {block.jargonSpotted && block.jargonSpotted.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-medium text-fuchsia-700 dark:text-fuchsia-300">
+                听众卡壳点：
+              </span>
+              {block.jargonSpotted.map((term, idx) => (
+                <span
+                  key={idx}
+                  className="rounded-md bg-white/85 px-2 py-0.5 text-[11px] font-medium text-fuchsia-800 ring-1 ring-fuchsia-200 dark:bg-fuchsia-950/70 dark:text-fuchsia-200 dark:ring-fuchsia-800"
+                >
+                  {term}
+                </span>
+              ))}
+            </div>
+          )}
+
           <MdText
             content={block.prompt}
-            className="mt-2 text-base font-normal text-[var(--text-primary)]"
+            className="mt-2.5 text-base font-normal text-[var(--text-primary)]"
           />
-          <p className="mt-1 text-xs text-purple-700 dark:text-purple-300">
-            请在下方输入框用你自己的话解释（单说“懂了”无法通关哦）。
+
+          {block.clarityTip && (
+            <p className="mt-2.5 rounded-lg bg-white/75 px-3 py-2 text-xs text-purple-900 dark:bg-[var(--bg-card)]/85 dark:text-purple-200">
+              💡 简化小贴士：{block.clarityTip}
+            </p>
+          )}
+
+          <p className="mt-2 text-xs text-purple-700 dark:text-purple-300">
+            {isFollowup
+              ? "顺着听众的疑惑，换个更直白的说法再补讲 1~2 句即可过关。"
+              : "请在下方输入框用你自己的话讲出来（少用黑话，单说“懂了”无法通关哦）。"}
           </p>
         </div>
       );
+    }
 
     case "quiz": {
       const toggleChoice = (id: string) => {

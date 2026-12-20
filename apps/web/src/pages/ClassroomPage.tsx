@@ -332,6 +332,10 @@ export function ClassroomPage() {
                 nodeMasteryScore: m.masteryScore,
                 nodeConfidence: m.confidence,
                 nodeStatus: m.status as ClassroomSessionDto["nodeStatus"],
+                nodeFeynmanExplanation:
+                  m.feynmanExplanation !== undefined
+                    ? m.feynmanExplanation
+                    : prev.nodeFeynmanExplanation,
               }));
             },
             onSessionCompleted: (done) => {
@@ -720,6 +724,17 @@ export function ClassroomPage() {
                   返回课程全景
                 </Link>
               </div>
+
+              {session.nodeFeynmanExplanation && (
+                <div className="mt-4 rounded-xl border border-purple-200 bg-purple-50/70 p-4 dark:border-purple-800/70 dark:bg-purple-950/40">
+                  <p className="text-xs font-semibold text-purple-800 dark:text-purple-300">
+                    🗣️ 我的费曼白话沉淀（已同步至课程大纲）
+                  </p>
+                  <p className="mt-1.5 text-sm leading-relaxed text-purple-950 dark:text-purple-100">
+                    “{session.nodeFeynmanExplanation}”
+                  </p>
+                </div>
+              )}
 
               <FlashcardDeck cards={session.flashcards ?? []} />
 

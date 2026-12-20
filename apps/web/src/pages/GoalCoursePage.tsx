@@ -491,6 +491,14 @@ export function GoalCoursePage() {
                       <p className="mt-1 text-xs text-[var(--text-secondary)]">
                         {node.summary}
                       </p>
+                      {node.feynmanExplanation && (
+                        <p className="mt-2 rounded-lg border border-purple-200/80 bg-purple-50/60 px-3 py-1.5 text-xs leading-relaxed text-purple-900 dark:border-purple-800/60 dark:bg-purple-950/35 dark:text-purple-200">
+                          <span className="font-semibold text-purple-700 dark:text-purple-300">
+                            🗣️ 我的费曼白话：
+                          </span>
+                          {node.feynmanExplanation}
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex shrink-0 flex-wrap items-center gap-2">

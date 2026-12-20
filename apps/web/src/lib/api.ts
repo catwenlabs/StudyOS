@@ -221,6 +221,7 @@ export interface ClassroomSseHandlers {
     masteryScore: number;
     confidence: number;
     status: string;
+    feynmanExplanation?: string | null;
   }) => void;
   onSessionCompleted?: (payload: {
     summaryMarkdown: string;

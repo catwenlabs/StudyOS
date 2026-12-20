@@ -21,6 +21,7 @@ export interface PromptAssemblyInput {
   backtrackTopic: string | null;
   nodeMistakes?: MistakeRecordDto[];
   nodeFlashcards?: FlashcardDto[];
+  existingFeynmanExplanation?: string | null;
   cardDiversity?: CardDiversityPlan;
   habit: {
     preferredStrategies: string[];
@@ -95,8 +96,8 @@ export function assembleSystemPrompt(input: PromptAssemblyInput): string {
   const feynmanDirective =
     input.activeStrategy === "feynman_teachback"
       ? (input.feynmanProbeCount ?? 0) >= 1
-        ? "【费曼 2.0 · 好奇初学者追问轮】请扮演一个充满好奇心的 12 岁初学者：先用一句话肯定学习者刚才讲明白的地方，然后专门挑出他解释里最模糊的一个术语、逻辑跳步或未说清的因果，用 feynman_check 块追问 1 个具体问题（「为什么会这样？」或「能举个生活里的例子吗？」）。严禁打包多问。"
-        : "【费曼 2.0 · 反向教学开场】请扮演一个充满好奇心的 12 岁初学者，用 feynman_check 块邀请学习者完全用大白话把刚才的核心概念讲给你听（targetAudience 设为「充满好奇心的 12 岁初学者」），不要提前剧透标准答案。"
+        ? '【费曼 2.0 · 好奇初学者追问轮】请扮演一个充满好奇心的 12 岁初学者：先用一句话肯定学习者刚才讲明白的地方，然后专门挑出他解释里最模糊的一个术语、逻辑跳步或未说清的因果，用 feynman_check 块追问 1 个具体问题（「为什么会这样？」或「能举个生活里的例子吗？」）。feynman_check 块必须包含 round: "followup"、jargonSpotted（1~3 个让初学者卡壳的术语或模糊点）和 clarityTip（一句帮学习者把话讲更白的小贴士）。严禁打包多问。'
+        : '【费曼 2.0 · 反向教学开场】请扮演一个充满好奇心的 12 岁初学者，用 feynman_check 块（设置 round: "initial"）邀请学习者完全用大白话把刚才的核心概念讲给你听（targetAudience 设为「充满好奇心的 12 岁初学者」），不要提前剧透标准答案。'
       : "";
 
   const soloTestDirective =
@@ -136,6 +137,11 @@ export function assembleSystemPrompt(input: PromptAssemblyInput): string {
         )
       );
     }
+    if (input.existingFeynmanExplanation) {
+      reviewFocusLines.push(
+        `【学习者此前沉淀的费曼白话版本（仅供你参考，切勿在提问前剧透）】${input.existingFeynmanExplanation}`
+      );
+    }
   }
 
   const layer5Knowledge = [
@@ -160,9 +166,10 @@ export function assembleSystemPrompt(input: PromptAssemblyInput): string {
     '  "evaluation": { "dimension": "CONCEPT|EXPLAIN|APPLY|TRANSFER", "score": 0-100, "isCorrect": true/false, "isOralClaimOnly": true/false, "passedExplainCheck": true/false, "misconceptionTag": "可选错因标签或null", "missingPrerequisiteTitle": "可选前置缺口名称或null" },',
     "说明：isOralClaimOnly 仅当学习者只回了「懂了/明白了/清楚了/OK」等无实质内容的极短敷衍时才设为 true；只要给出了观点、解释、举例或选择了选项，isOralClaimOnly 必须为 false！",
     '  "blocks": [ ... 1 到 3 个符合 TeachingBlock 协议的对象 ... ],',
+    '  "feynmanRefinedNote": "当本轮学习者通过费曼检验或给出高质量白话解释（passedExplainCheck=true 且 score>=75）时，忠实保留学习者原话与比喻、仅做极轻润色提炼为 1~3 句「我的白话版本」（≤160字）；否则为 null",',
     '  "summaryMarkdown": "仅在 COMPLETED 阶段填写本节学习小结，否则 null"',
     "}",
-    '可用 block type：explanation(id,type,title?,markdown), diagram(id,type,title,direction:"TB"|"LR",nodes:[{id,label,sublabel?,kind?:"default"|"start"|"end"|"decision"|"highlight"}],edges:[{from,to,label?,style?:"solid"|"dashed"}],caption?), analogy(id,type,title,familiarDomain,scenario,mappings:[{familiar,target}]), formula(id,type,title?,latex,explanation), chart(id,type,title,chartType,option,caption?), socratic_prompt(id,type,question,hint?), feynman_check(id,type,prompt,targetAudience), quiz(id,type,questionId,questionType,stem,options:[{id,label}]), story_card(id,type,character,emoji?,title?,narration), tap_choice(id,type,questionId,prompt,choices:[{id,label,emoji?}]).',
+    '可用 block type：explanation(id,type,title?,markdown), diagram(id,type,title,direction:"TB"|"LR",nodes:[{id,label,sublabel?,kind?:"default"|"start"|"end"|"decision"|"highlight"}],edges:[{from,to,label?,style?:"solid"|"dashed"}],caption?), analogy(id,type,title,familiarDomain,scenario,mappings:[{familiar,target}]), formula(id,type,title?,latex,explanation), chart(id,type,title,chartType,option,caption?), socratic_prompt(id,type,question,hint?), feynman_check(id,type,prompt,targetAudience,round?:"initial"|"followup",jargonSpotted?:string[],clarityTip?), quiz(id,type,questionId,questionType,stem,options:[{id,label}]), story_card(id,type,character,emoji?,title?,narration), tap_choice(id,type,questionId,prompt,choices:[{id,label,emoji?}]).',
     "diagram 使用纪律（务必克制）：整节微课堂最多出现 1~2 次 diagram，且最近 2 轮已画过图时本轮禁止再画（除非学习者主动要求画图）；仅在多环节流程、系统架构、分支对照或复杂因果纯文字容易绕晕时才画，点评、纠偏、追问、收官轮次一律不画。必须使用结构化 nodes + edges（严禁输出 mermaid 字段）：保持 4~8 个节点，id 用简短英文（如 n1, n2），label 简明直观（≤18字），必要时用 sublabel 补充一句短说明，kind 可选 start/end/decision/highlight/default；edges 的 from/to 必须严格匹配 nodes 中已存在的 id，分支条件写在 edge.label，弱关联/反馈回路可用 style:\"dashed\"；竖向流程用 direction:\"TB\"，横向链路用 direction:\"LR\"。",
   ].join("\n");
 

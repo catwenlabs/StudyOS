@@ -1165,6 +1165,7 @@ export class GoalsService {
     lastStudiedAt: Date | null;
     flashcardsJson?: unknown;
     mistakesJson?: unknown;
+    feynmanExplanation?: string | null;
   }): KnowledgeNodeDto {
     const flashcards = Array.isArray(node.flashcardsJson)
       ? (node.flashcardsJson as KnowledgeNodeDto["flashcards"])
@@ -1188,6 +1189,7 @@ export class GoalsService {
       lastStudiedAt: node.lastStudiedAt?.toISOString() ?? null,
       flashcards,
       mistakes,
+      feynmanExplanation: node.feynmanExplanation ?? null,
     };
   }
 
