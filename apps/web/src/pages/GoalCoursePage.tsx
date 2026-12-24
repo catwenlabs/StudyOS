@@ -515,6 +515,17 @@ export function GoalCoursePage() {
                             : "进入课堂"}
                       </button>
 
+                      {node.latestCompletedSessionId && (
+                        <Link
+                          to="/classroom/$sessionId"
+                          params={{ sessionId: node.latestCompletedSessionId }}
+                          hash="discussion"
+                          className="rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3 py-2 text-xs font-medium text-[var(--accent)] transition hover:opacity-90"
+                        >
+                          课后讨论
+                        </Link>
+                      )}
+
                       {node.status !== "SKIPPED" && node.status !== "MASTERED" && (
                         <button
                           type="button"

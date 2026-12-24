@@ -11,6 +11,7 @@ import {
   queryKeys,
 } from "@/lib/queryClient";
 import { TeachingBlockRenderer } from "@/components/blocks/TeachingBlockRenderer";
+import { PostClassDiscussionPanel } from "@/components/blocks/PostClassDiscussionPanel";
 import { FlashcardDeck } from "@/components/blocks/FlashcardDeck";
 
 const STAGE_LABEL: Record<string, string> = {
@@ -258,8 +259,14 @@ export function ClassroomPage() {
 
   const turnCountForScroll = session?.turns.length ?? 0;
   useEffect(() => {
+    if (session?.status === "COMPLETED" && window.location.hash === "#discussion") {
+      document
+        .getElementById("discussion")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [turnCountForScroll, streamingBlocks.length]);
+  }, [turnCountForScroll, streamingBlocks.length, session?.id, session?.status]);
 
   const updateCachedSession = useCallback(
     (updater: (prev: ClassroomSessionDto) => ClassroomSessionDto) => {
@@ -737,6 +744,19 @@ export function ClassroomPage() {
               )}
 
               <FlashcardDeck cards={session.flashcards ?? []} />
+
+              <PostClassDiscussionPanel
+                sessionId={session.id}
+                nodeTitle={session.nodeTitle}
+                mistakes={session.mistakes ?? []}
+                messages={session.discussionMessages ?? []}
+                onMessagesChange={(next) => {
+                  updateCachedSession((prev) => ({
+                    ...prev,
+                    discussionMessages: next,
+                  }));
+                }}
+              />
 
               {currentNodeChildren.length > 0 && (
                 <div className="mt-4 border-t border-emerald-200/80 pt-4 dark:border-emerald-800/60">

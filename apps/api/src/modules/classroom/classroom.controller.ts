@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   Param,
@@ -12,8 +13,10 @@ import type { Response } from "express";
 import {
   CreateClassroomRequestSchema,
   RespondClassroomRequestSchema,
+  SendDiscussionMessageRequestSchema,
   type CreateClassroomRequest,
   type RespondClassroomRequest,
+  type SendDiscussionMessageRequest,
 } from "@studyos/protocol";
 import { ZodValidationPipe } from "../../common/zod-validation.pipe";
 import { ProfileContextService } from "../../common/profile-context.service";
@@ -150,5 +153,97 @@ export class ClassroomController {
       profile.id,
       sessionId
     );
+  }
+
+  @Get(":sessionId/discussion")
+  async getDiscussion(
+    @CurrentAccount() account: AuthenticatedAccount,
+    @Headers("x-learner-profile-id") profileId: string | undefined,
+    @Param("sessionId") sessionId: string
+  ) {
+    const profile = await this.profileContext.resolveProfile(
+      account.accountId,
+      profileId
+    );
+    return this.classroomService.getDiscussionMessages(profile.id, sessionId);
+  }
+
+  @Delete(":sessionId/discussion")
+  async clearDiscussion(
+    @CurrentAccount() account: AuthenticatedAccount,
+    @Headers("x-learner-profile-id") profileId: string | undefined,
+    @Param("sessionId") sessionId: string
+  ) {
+    const profile = await this.profileContext.resolveProfile(
+      account.accountId,
+      profileId
+    );
+    return this.classroomService.clearDiscussionMessages(profile.id, sessionId);
+  }
+
+  @Post(":sessionId/discussion")
+  async sendDiscussion(
+    @CurrentAccount() account: AuthenticatedAccount,
+    @Headers("x-learner-profile-id") profileId: string | undefined,
+    @Headers("accept") acceptHeader: string | undefined,
+    @Param("sessionId") sessionId: string,
+    @Body(new ZodValidationPipe(SendDiscussionMessageRequestSchema))
+    body: SendDiscussionMessageRequest,
+    @Res() res: Response
+  ) {
+    const profile = await this.profileContext.resolveProfile(
+      account.accountId,
+      profileId
+    );
+
+    const wantsSse = acceptHeader?.includes("text/event-stream");
+    if (!wantsSse) {
+      let userMessage = null;
+      let assistantMessage = null;
+      for await (const event of this.classroomService.streamDiscussionMessage(
+        account.accountId,
+        profile.id,
+        sessionId,
+        body
+      )) {
+        if (event.type === "user_message") userMessage = event.message;
+        else if (event.type === "done") assistantMessage = event.message;
+      }
+      res.json({ userMessage, assistantMessage });
+      return;
+    }
+
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders?.();
+
+    const writeEvent = (event: string, data: unknown) => {
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    try {
+      for await (const event of this.classroomService.streamDiscussionMessage(
+        account.accountId,
+        profile.id,
+        sessionId,
+        body
+      )) {
+        if (event.type === "user_message") {
+          writeEvent("user_message", event.message);
+        } else if (event.type === "delta") {
+          writeEvent("delta", { delta: event.delta });
+        } else if (event.type === "done") {
+          writeEvent("done", event.message);
+        }
+      }
+    } catch (err) {
+      writeEvent("error", {
+        code: "DISCUSSION_ERROR",
+        message: err instanceof Error ? err.message : "课后讨论响应失败",
+      });
+    } finally {
+      res.end();
+    }
   }
 }

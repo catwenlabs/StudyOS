@@ -728,7 +728,17 @@ export class GoalsService {
     const goal = await this.prisma.learningGoal.findFirst({
       where: { id: goalId, profileId },
       include: {
-        nodes: { orderBy: { orderIndex: "asc" } },
+        nodes: {
+          orderBy: { orderIndex: "asc" },
+          include: {
+            sessions: {
+              where: { status: "COMPLETED" },
+              orderBy: { completedAt: "desc" },
+              take: 1,
+              select: { id: true },
+            },
+          },
+        },
         edges: true,
       },
     });
@@ -1166,6 +1176,7 @@ export class GoalsService {
     flashcardsJson?: unknown;
     mistakesJson?: unknown;
     feynmanExplanation?: string | null;
+    sessions?: Array<{ id: string }>;
   }): KnowledgeNodeDto {
     const flashcards = Array.isArray(node.flashcardsJson)
       ? (node.flashcardsJson as KnowledgeNodeDto["flashcards"])
@@ -1190,6 +1201,7 @@ export class GoalsService {
       flashcards,
       mistakes,
       feynmanExplanation: node.feynmanExplanation ?? null,
+      latestCompletedSessionId: node.sessions?.[0]?.id ?? null,
     };
   }
 

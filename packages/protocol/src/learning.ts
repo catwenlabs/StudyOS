@@ -109,6 +109,7 @@ export const KnowledgeNodeDtoSchema = z.object({
   flashcards: z.array(FlashcardDtoSchema).default([]),
   mistakes: z.array(MistakeRecordDtoSchema).default([]),
   feynmanExplanation: z.string().nullable().default(null),
+  latestCompletedSessionId: z.string().nullable().optional(),
 });
 export type KnowledgeNodeDto = z.infer<typeof KnowledgeNodeDtoSchema>;
 
@@ -163,6 +164,27 @@ export const ClassroomTurnDtoSchema = z.object({
 });
 export type ClassroomTurnDto = z.infer<typeof ClassroomTurnDtoSchema>;
 
+export const DiscussionRoleSchema = z.enum(["USER", "ASSISTANT"]);
+export type DiscussionRole = z.infer<typeof DiscussionRoleSchema>;
+
+export const ClassroomDiscussionMessageDtoSchema = z.object({
+  id: z.string(),
+  sessionId: z.string(),
+  role: DiscussionRoleSchema,
+  contentMarkdown: z.string(),
+  createdAt: z.string(),
+});
+export type ClassroomDiscussionMessageDto = z.infer<
+  typeof ClassroomDiscussionMessageDtoSchema
+>;
+
+export const SendDiscussionMessageRequestSchema = z.object({
+  message: z.string().min(1, "请输入你想讨论的问题").max(4000),
+});
+export type SendDiscussionMessageRequest = z.infer<
+  typeof SendDiscussionMessageRequestSchema
+>;
+
 export const ClassroomSessionDtoSchema = z.object({
   id: z.string(),
   profileId: z.string(),
@@ -190,6 +212,7 @@ export const ClassroomSessionDtoSchema = z.object({
   startedAt: z.string(),
   completedAt: z.string().nullable(),
   turns: z.array(ClassroomTurnDtoSchema),
+  discussionMessages: z.array(ClassroomDiscussionMessageDtoSchema).default([]),
 });
 export type ClassroomSessionDto = z.infer<typeof ClassroomSessionDtoSchema>;
 

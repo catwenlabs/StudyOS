@@ -70,6 +70,11 @@ enum TurnRole {
   SYSTEM
 }
 
+enum DiscussionRole {
+  USER
+  ASSISTANT
+}
+
 enum EvidenceDimension {
   CONCEPT
   EXPLAIN
@@ -120,11 +125,12 @@ model LearnerProfile {
   updatedAt     DateTime @updatedAt
 
   account           Account              @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  goals             LearningGoal[]
-  sessions          ClassroomSession[]
-  events            LearningEvent[]
-  evidences         LearningEvidence[]
-  habitProfile      LearnerHabitProfile?
+  goals              LearningGoal[]
+  sessions           ClassroomSession[]
+  discussionMessages ClassroomDiscussionMessage[]
+  events             LearningEvent[]
+  evidences          LearningEvidence[]
+  habitProfile       LearnerHabitProfile?
 
   @@index([accountId])
 }
@@ -185,11 +191,12 @@ model KnowledgeNode {
   goal          LearningGoal       @relation(fields: [goalId], references: [id], onDelete: Cascade)
   parentNode    KnowledgeNode?     @relation("NodeSubgraph", fields: [parentNodeId], references: [id], onDelete: SetNull)
   childNodes    KnowledgeNode[]    @relation("NodeSubgraph")
-  outgoingEdges KnowledgeEdge[]    @relation("SourceNode")
-  incomingEdges KnowledgeEdge[]    @relation("TargetNode")
-  sessions      ClassroomSession[]
-  events        LearningEvent[]
-  evidences     LearningEvidence[]
+  outgoingEdges      KnowledgeEdge[]              @relation("SourceNode")
+  incomingEdges      KnowledgeEdge[]              @relation("TargetNode")
+  sessions           ClassroomSession[]
+  discussionMessages ClassroomDiscussionMessage[]
+  events             LearningEvent[]
+  evidences          LearningEvidence[]
 
   @@index([goalId])
   @@index([nextReviewAt])
@@ -230,12 +237,13 @@ model ClassroomSession {
   completedAt       DateTime?
   updatedAt         DateTime      @updatedAt
 
-  profile   LearnerProfile     @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  goal      LearningGoal       @relation(fields: [goalId], references: [id], onDelete: Cascade)
-  node      KnowledgeNode      @relation(fields: [nodeId], references: [id], onDelete: Cascade)
-  turns     ClassroomTurn[]
-  events    LearningEvent[]
-  evidences LearningEvidence[]
+  profile            LearnerProfile               @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  goal               LearningGoal                 @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  node               KnowledgeNode                @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  turns              ClassroomTurn[]
+  discussionMessages ClassroomDiscussionMessage[]
+  events             LearningEvent[]
+  evidences          LearningEvidence[]
 
   @@index([profileId, status])
   @@index([nodeId])
@@ -255,6 +263,23 @@ model ClassroomTurn {
   session ClassroomSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@index([sessionId, turnIndex])
+}
+
+model ClassroomDiscussionMessage {
+  id              String         @id @default(cuid())
+  sessionId       String
+  profileId       String
+  nodeId          String
+  role            DiscussionRole
+  contentMarkdown String
+  createdAt       DateTime       @default(now())
+
+  session ClassroomSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  profile LearnerProfile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  node    KnowledgeNode    @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+  @@index([profileId, nodeId])
 }
 
 model LearningEvent {

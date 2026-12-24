@@ -310,6 +310,88 @@ export class AiGatewayService {
     return { data: parsed, raw };
   }
 
+  async *chatStream(input: {
+    accountId: string;
+    tier: ModelTier;
+    messages: Array<{ role: "system" | "user" | "assistant"; content: string }>;
+    temperature?: number;
+    timeoutMs?: number;
+  }): AsyncGenerator<string> {
+    const eff = await this.resolveEffectiveConfig(input.accountId);
+    if (!eff.apiKey) {
+      throw new Error("DEMO_MODE_NO_API_KEY");
+    }
+
+    await this.assertAndReserveQuota(input.accountId);
+
+    const model = input.tier === "strong" ? eff.strongModel : eff.fastModel;
+    const client = new OpenAI({
+      baseURL: eff.baseUrl,
+      apiKey: eff.apiKey,
+    });
+
+    const isGlmProvider =
+      /bigmodel\.cn|z\.ai/i.test(eff.baseUrl) || /^glm-/i.test(model);
+
+    const requestOptions = input.timeoutMs
+      ? { timeout: input.timeoutMs }
+      : undefined;
+
+    const basePayload: Record<string, unknown> = {
+      model,
+      temperature: input.temperature ?? 0.5,
+      messages: input.messages,
+      stream: true,
+      stream_options: { include_usage: true },
+      ...(isGlmProvider ? { thinking: { type: "disabled" } } : {}),
+    };
+
+    let stream: AsyncIterable<OpenAI.Chat.Completions.ChatCompletionChunk>;
+    try {
+      stream = await client.chat.completions.create(
+        basePayload as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
+        requestOptions
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      if (/stream_options|thinking|unsupported/i.test(msg)) {
+        stream = await client.chat.completions.create(
+          {
+            model,
+            temperature: input.temperature ?? 0.5,
+            messages: input.messages,
+            stream: true,
+          },
+          requestOptions
+        );
+      } else {
+        throw err;
+      }
+    }
+
+    let promptTokens = 0;
+    let completionTokens = 0;
+
+    for await (const chunk of stream) {
+      const delta = chunk.choices[0]?.delta?.content;
+      if (delta) {
+        yield delta;
+      }
+      if (chunk.usage) {
+        promptTokens = chunk.usage.prompt_tokens ?? promptTokens;
+        completionTokens = chunk.usage.completion_tokens ?? completionTokens;
+      }
+    }
+
+    if (promptTokens > 0 || completionTokens > 0) {
+      await this.recordTokenUsage(
+        input.accountId,
+        promptTokens,
+        completionTokens
+      );
+    }
+  }
+
   private async assertAndReserveQuota(accountId: string): Promise<void> {
     const account = await this.prisma.account.findUnique({
       where: { id: accountId },

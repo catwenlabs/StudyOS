@@ -2,6 +2,7 @@ import type {
   ActiveSessionSummaryDto,
   AuthAccountDto,
   AuthResponse,
+  ClassroomDiscussionMessageDto,
   ClassroomSessionDto,
   CreateClassroomRequest,
   CreateGoalRequest,
@@ -19,6 +20,7 @@ import type {
   RegenerateGoalRequest,
   RegisterRequest,
   RespondClassroomRequest,
+  SendDiscussionMessageRequest,
   TeachingBlock,
   TodayReviewNodeDto,
   TopicRecommendationsResponse,
@@ -298,6 +300,88 @@ async function respondClassroomSse(
   }
 }
 
+export interface DiscussionSseHandlers {
+  onUserMessage?: (message: ClassroomDiscussionMessageDto) => void;
+  onDelta?: (delta: string) => void;
+  onDone?: (message: ClassroomDiscussionMessageDto) => void;
+  onError?: (payload: { code: string; message: string }) => void;
+}
+
+async function sendDiscussionMessageSse(
+  sessionId: string,
+  body: SendDiscussionMessageRequest,
+  handlers: DiscussionSseHandlers,
+  allowRetry = true
+): Promise<void> {
+  const res = await fetch(`${API_BASE}/classrooms/${sessionId}/discussion`, {
+    method: "POST",
+    headers: buildHeaders({ Accept: "text/event-stream" }, true),
+    body: JSON.stringify(body),
+  });
+
+  if (res.status === 401) {
+    if (allowRetry && (await tryRefreshAccessToken())) {
+      return sendDiscussionMessageSse(sessionId, body, handlers, false);
+    }
+    redirectToLogin();
+    throw new Error("登录凭证已过期，正在跳转到登录页...");
+  }
+
+  if (!res.ok || !res.body) {
+    let message = `课后讨论请求失败 (${res.status})`;
+    try {
+      const errBody = (await res.json()) as { message?: string | string[] };
+      if (Array.isArray(errBody.message)) {
+        message = errBody.message[0] || message;
+      } else if (errBody.message) {
+        message = errBody.message;
+      }
+    } catch {
+      // ignore json parse error
+    }
+    throw new Error(message);
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  const dispatchEvent = (rawEvent: string) => {
+    const lines = rawEvent.split(/\r?\n/);
+    let eventName = "message";
+    const dataLines: string[] = [];
+    for (const line of lines) {
+      if (line.startsWith("event:")) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith("data:")) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+    if (dataLines.length === 0) return;
+    const payload = JSON.parse(dataLines.join("\n"));
+
+    if (eventName === "user_message") handlers.onUserMessage?.(payload);
+    else if (eventName === "delta") handlers.onDelta?.(payload.delta ?? "");
+    else if (eventName === "done") handlers.onDone?.(payload);
+    else if (eventName === "error") handlers.onError?.(payload);
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const parts = buffer.split(/\r?\n\r?\n/);
+    buffer = parts.pop() ?? "";
+    for (const part of parts) {
+      if (part.trim()) dispatchEvent(part);
+    }
+  }
+
+  if (buffer.trim()) {
+    dispatchEvent(buffer);
+  }
+}
+
 export const api = {
   health: () =>
     request<{ status: string; db: string; timestamp: string }>("/health"),
@@ -382,6 +466,15 @@ export const api = {
   getClassroom: (sessionId: string) =>
     request<ClassroomSessionDto>(`/classrooms/${sessionId}`),
   respondClassroomSse,
+  getDiscussionMessages: (sessionId: string) =>
+    request<ClassroomDiscussionMessageDto[]>(
+      `/classrooms/${sessionId}/discussion`
+    ),
+  sendDiscussionMessageSse,
+  clearDiscussionMessages: (sessionId: string) =>
+    request<{ cleared: true }>(`/classrooms/${sessionId}/discussion`, {
+      method: "DELETE",
+    }),
   completeClassroom: (sessionId: string) =>
     request<{
       sessionId: string;

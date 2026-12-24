@@ -4,12 +4,14 @@ import {
   sanitizeMermaidCode,
   TeachingBlockSchema,
   type ActiveSessionSummaryDto,
+  type ClassroomDiscussionMessageDto,
   type ClassroomSessionDto,
   type ClassroomTurnDto,
   type CreateClassroomRequest,
   type FlashcardDto,
   type MistakeRecordDto,
   type RespondClassroomRequest,
+  type SendDiscussionMessageRequest,
   type TeachingBlock,
   type TeachingStrategy,
 } from "@studyos/protocol";
@@ -24,6 +26,7 @@ import {
   type DampTurnEvaluation,
 } from "./damp-engine";
 import { buildCardDiversityPlan } from "./card-diversity";
+import { buildDiscussionContextPrompt } from "./discussion-context";
 import { assembleSystemPrompt } from "./prompt-assembler";
 
 interface LlmTutorTurnPayload {
@@ -543,6 +546,7 @@ export class ClassroomService {
         goal: { select: { title: true } },
         node: true,
         turns: { orderBy: { turnIndex: "asc" } },
+        discussionMessages: { orderBy: { createdAt: "asc" } },
       },
     });
     if (!session) {
@@ -586,6 +590,13 @@ export class ClassroomService {
         strategyUsed: t.strategyUsed,
         dampStage: t.dampStage,
         createdAt: t.createdAt.toISOString(),
+      })),
+      discussionMessages: session.discussionMessages.map((m) => ({
+        id: m.id,
+        sessionId: m.sessionId,
+        role: m.role,
+        contentMarkdown: m.contentMarkdown,
+        createdAt: m.createdAt.toISOString(),
       })),
     };
   }
@@ -976,6 +987,7 @@ export class ClassroomService {
         goal: { select: { title: true } },
         node: true,
         turns: { orderBy: { turnIndex: "asc" } },
+        discussionMessages: { orderBy: { createdAt: "asc" } },
       },
     });
     if (!session) {
@@ -1512,6 +1524,204 @@ export class ClassroomService {
           ? learnerMessage.slice(0, 160)
           : null,
       summaryMarkdown: `已完成「${nodeTitle}」微课堂核心推导与迁移验证，掌握度已同步更新至学习图谱。`,
+    };
+  }
+
+  async getDiscussionMessages(
+    profileId: string,
+    sessionId: string
+  ): Promise<ClassroomDiscussionMessageDto[]> {
+    const session = await this.prisma.classroomSession.findFirst({
+      where: { id: sessionId, profileId },
+      select: { id: true },
+    });
+    if (!session) {
+      throw new NotFoundException("微课堂会话不存在");
+    }
+
+    const messages = await this.prisma.classroomDiscussionMessage.findMany({
+      where: { sessionId },
+      orderBy: { createdAt: "asc" },
+    });
+
+    return messages.map((m) => ({
+      id: m.id,
+      sessionId: m.sessionId,
+      role: m.role,
+      contentMarkdown: m.contentMarkdown,
+      createdAt: m.createdAt.toISOString(),
+    }));
+  }
+
+  async clearDiscussionMessages(
+    profileId: string,
+    sessionId: string
+  ): Promise<{ cleared: true }> {
+    const session = await this.prisma.classroomSession.findFirst({
+      where: { id: sessionId, profileId },
+      select: { id: true },
+    });
+    if (!session) {
+      throw new NotFoundException("微课堂会话不存在");
+    }
+
+    await this.prisma.classroomDiscussionMessage.deleteMany({
+      where: { sessionId },
+    });
+
+    return { cleared: true };
+  }
+
+  async *streamDiscussionMessage(
+    accountId: string,
+    profileId: string,
+    sessionId: string,
+    input: SendDiscussionMessageRequest
+  ): AsyncGenerator<
+    | { type: "user_message"; message: ClassroomDiscussionMessageDto }
+    | { type: "delta"; delta: string }
+    | { type: "done"; message: ClassroomDiscussionMessageDto }
+  > {
+    const session = await this.prisma.classroomSession.findFirst({
+      where: { id: sessionId, profileId },
+      include: {
+        profile: true,
+        goal: true,
+        node: {
+          include: {
+            incomingEdges: { include: { sourceNode: true } },
+            outgoingEdges: { include: { targetNode: true } },
+          },
+        },
+        turns: { orderBy: { turnIndex: "asc" } },
+        evidences: { orderBy: { createdAt: "asc" } },
+        discussionMessages: { orderBy: { createdAt: "asc" } },
+      },
+    });
+    if (!session) {
+      throw new NotFoundException("微课堂会话不存在");
+    }
+
+    const habit = await this.habitsService.getOrCreate(profileId);
+    const userContent = input.message.trim();
+
+    const savedUser = await this.prisma.classroomDiscussionMessage.create({
+      data: {
+        sessionId: session.id,
+        profileId,
+        nodeId: session.nodeId,
+        role: "USER",
+        contentMarkdown: userContent,
+      },
+    });
+
+    const userDto: ClassroomDiscussionMessageDto = {
+      id: savedUser.id,
+      sessionId: savedUser.sessionId,
+      role: savedUser.role,
+      contentMarkdown: savedUser.contentMarkdown,
+      createdAt: savedUser.createdAt.toISOString(),
+    };
+    yield { type: "user_message", message: userDto };
+
+    const systemPrompt = buildDiscussionContextPrompt({
+      goal: {
+        title: session.goal.title,
+        objective: session.goal.objective,
+        targetLevel: session.goal.targetLevel,
+        diagnosticContext: session.goal.diagnosticContext,
+      },
+      node: {
+        title: session.node.title,
+        summary: session.node.summary,
+        masteryScore: session.node.masteryScore,
+        status: session.node.status,
+        prerequisites: session.node.incomingEdges.map((e) => e.sourceNode.title),
+        nextNodes: session.node.outgoingEdges.map((e) => e.targetNode.title),
+      },
+      learner: {
+        identity: session.profile.identity,
+        backgroundBio: session.profile.backgroundBio,
+        interestAnchors: habit.interestAnchors,
+        pacePreference: habit.pacePreference,
+        feedbackStyle: habit.feedbackStyle,
+      },
+      summaryMarkdown: session.summaryMarkdown,
+      turns: session.turns.map((t) => ({
+        turnIndex: t.turnIndex,
+        role: t.role,
+        rawText: t.rawText,
+        blocks: Array.isArray(t.blocksJson)
+          ? sanitizeBlocks(t.blocksJson, t.rawText ?? "")
+          : [],
+        dampStage: t.dampStage,
+      })),
+      evidences: session.evidences.map((e) => ({
+        dimension: e.dimension,
+        score: e.score,
+        misconceptionTag: e.misconceptionTag,
+      })),
+      mistakes: parseMistakes(session.node.mistakesJson),
+      flashcards: parseFlashcards(session.node.flashcardsJson),
+    });
+
+    const historyMessages = session.discussionMessages.slice(-16).map((m) => ({
+      role: (m.role === "USER" ? "user" : "assistant") as "user" | "assistant",
+      content: m.contentMarkdown,
+    }));
+
+    const messages: Array<{
+      role: "system" | "user" | "assistant";
+      content: string;
+    }> = [
+      { role: "system", content: systemPrompt },
+      ...historyMessages,
+      { role: "user", content: userContent },
+    ];
+
+    let fullReply = "";
+    try {
+      for await (const delta of this.ai.chatStream({
+        accountId,
+        tier: "strong",
+        messages,
+        temperature: 0.5,
+      })) {
+        fullReply += delta;
+        yield { type: "delta", delta };
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message === "DEMO_MODE_NO_API_KEY") {
+        const demoReply = `当前处于本地演示模式（尚未配置模型 API Key）。\n\n关于你在「**${session.node.title}**」中提出的问题：\n> ${userContent}\n\n在配置 API Key 后，课后助教会结合本节全部 ${session.turns.length} 轮课堂讲解、你的原始作答与错题记录为你做针对性答疑。`;
+        fullReply = demoReply;
+        yield { type: "delta", delta: demoReply };
+      } else {
+        throw err;
+      }
+    }
+
+    const finalText =
+      fullReply.trim() || "我暂时没有生成有效回答，请换一种方式再问一次。";
+
+    const savedAssistant = await this.prisma.classroomDiscussionMessage.create({
+      data: {
+        sessionId: session.id,
+        profileId,
+        nodeId: session.nodeId,
+        role: "ASSISTANT",
+        contentMarkdown: finalText,
+      },
+    });
+
+    yield {
+      type: "done",
+      message: {
+        id: savedAssistant.id,
+        sessionId: savedAssistant.sessionId,
+        role: savedAssistant.role,
+        contentMarkdown: savedAssistant.contentMarkdown,
+        createdAt: savedAssistant.createdAt.toISOString(),
+      },
     };
   }
 }
