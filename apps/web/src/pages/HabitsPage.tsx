@@ -63,6 +63,7 @@ export function HabitsPage() {
   const [initialized, setInitialized] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!activeProfile || profileInitialized) return;
@@ -73,11 +74,18 @@ export function HabitsPage() {
 
   useEffect(() => {
     if (!habit || initialized) return;
-    setInterests(habit.interestAnchors);
+    setInterests(
+      habit.interestAnchors
+        .map((x) => x.trim().slice(0, 24))
+        .filter(Boolean)
+        .slice(0, 8)
+    );
     setStrategies(
-      habit.preferredStrategies.filter((s): s is TeachingStrategy =>
-        EDITABLE_STRATEGIES.includes(s as TeachingStrategy)
-      )
+      habit.preferredStrategies
+        .filter((s): s is TeachingStrategy =>
+          EDITABLE_STRATEGIES.includes(s as TeachingStrategy)
+        )
+        .slice(0, 5)
     );
     setPace(habit.pacePreference);
     setFeedback(habit.feedbackStyle);
@@ -85,7 +93,7 @@ export function HabitsPage() {
   }, [habit, initialized]);
 
   function addInterest() {
-    const val = newInterest.trim();
+    const val = newInterest.trim().slice(0, 24);
     if (!val || interests.includes(val) || interests.length >= 8) return;
     setInterests((prev) => [...prev, val]);
     setNewInterest("");
@@ -104,11 +112,28 @@ export function HabitsPage() {
   async function onSave() {
     setSaving(true);
     setSavedMsg(null);
+    setErrorMsg(null);
+
+    const pendingInterest = newInterest.trim().slice(0, 24);
+    const nextInterests = Array.from(
+      new Set(
+        [
+          ...interests,
+          ...(pendingInterest && interests.length < 8 ? [pendingInterest] : []),
+        ]
+          .map((x) => x.trim().slice(0, 24))
+          .filter(Boolean)
+      )
+    ).slice(0, 8);
+    const nextStrategies = strategies
+      .filter((s) => EDITABLE_STRATEGIES.includes(s))
+      .slice(0, 5);
+
     try {
       const [updated] = await Promise.all([
         api.updateHabits({
-          interestAnchors: interests,
-          preferredStrategies: strategies,
+          interestAnchors: nextInterests,
+          preferredStrategies: nextStrategies,
           pacePreference: pace,
           feedbackStyle: feedback,
         }),
@@ -119,10 +144,16 @@ export function HabitsPage() {
             })
           : Promise.resolve(null),
       ]);
+      setInterests(updated.interestAnchors);
+      setNewInterest("");
       queryClient.setQueryData(queryKeys.habits, updated);
       void queryClient.invalidateQueries({ queryKey: queryKeys.me });
       void queryClient.invalidateQueries({ queryKey: queryKeys.profiles });
       setSavedMsg("已保存并锁定！下次开课时 AI 导师会自动结合你的身份与习性来讲课。");
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "保存失败，请检查网络或稍后重试。"
+      );
     } finally {
       setSaving(false);
     }
@@ -254,6 +285,7 @@ export function HabitsPage() {
           <div className="mt-3 flex gap-2">
             <input
               type="text"
+              maxLength={24}
               value={newInterest}
               onChange={(e) => setNewInterest(e.target.value)}
               onKeyDown={(e) => {
@@ -330,6 +362,12 @@ export function HabitsPage() {
               </select>
             </div>
           </div>
+
+          {errorMsg && (
+            <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/50 dark:text-red-300">
+              {errorMsg}
+            </p>
+          )}
 
           {savedMsg && (
             <p className="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">

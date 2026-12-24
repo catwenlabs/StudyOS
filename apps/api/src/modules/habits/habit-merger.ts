@@ -25,11 +25,12 @@ export interface DistilledHabitPatch {
   summaryForUser?: string;
 }
 
-function dedupeCap(items: string[], max: number): string[] {
+function dedupeCap(items: string[], max: number, maxLength?: number): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const raw of items) {
-    const val = raw.trim();
+    const trimmed = raw.trim();
+    const val = maxLength ? trimmed.slice(0, maxLength).trim() : trimmed;
     if (!val || seen.has(val)) continue;
     seen.add(val);
     out.push(val);
@@ -51,10 +52,11 @@ export function mergeDistilledHabit(
       );
 
   const interestAnchors = overrides.interestAnchors
-    ? dedupeCap(overrides.interestAnchors, 8)
+    ? dedupeCap(overrides.interestAnchors, 8, 24)
     : dedupeCap(
         [...(patch.discoveredInterests ?? []), ...current.interestAnchors],
-        8
+        8,
+        24
       );
 
   const pacePreference =
