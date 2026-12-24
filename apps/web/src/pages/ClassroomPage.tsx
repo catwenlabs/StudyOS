@@ -581,6 +581,23 @@ export function ClassroomPage() {
             </div>
           )}
 
+          {session.turns.length === 0 && !sending && !isCompleted && (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-5 text-sm text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
+              <p className="font-semibold">本节微课堂开场内容未生成</p>
+              <p className="mt-1 text-xs text-amber-800/90 dark:text-amber-300/90">
+                可能是上次进入时模型响应中断导致的空会话。点击下方按钮重新备课即可正常开始。
+              </p>
+              <button
+                type="button"
+                onClick={restartCurrentLesson}
+                disabled={restarting}
+                className="mt-3 rounded-xl bg-[var(--accent-solid)] px-4 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+              >
+                {restarting ? "正在重新备课..." : "重新生成本课内容"}
+              </button>
+            </div>
+          )}
+
           {session.turns.map((turn, idx) => {
             const isLatestTutorTurn =
               idx === session.turns.length - 1 && turn.role === "TUTOR";

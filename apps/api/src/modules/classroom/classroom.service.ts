@@ -395,7 +395,11 @@ export class ClassroomService {
     profileId: string
   ): Promise<ActiveSessionSummaryDto[]> {
     const sessions = await this.prisma.classroomSession.findMany({
-      where: { profileId, status: { in: ["ACTIVE", "PAUSED"] } },
+      where: {
+        profileId,
+        status: { in: ["ACTIVE", "PAUSED"] },
+        turns: { some: {} },
+      },
       include: {
         goal: { select: { title: true } },
         node: { select: { title: true } },
@@ -441,6 +445,7 @@ export class ClassroomService {
           nodeId: node.id,
           mode: input.mode,
           status: { in: ["ACTIVE", "PAUSED", "COMPLETED"] },
+          turns: { some: {} },
         },
         orderBy: { updatedAt: "desc" },
       });
@@ -458,25 +463,6 @@ export class ClassroomService {
       input.mode,
       habit.preferredStrategies
     );
-
-    const session = await this.prisma.classroomSession.create({
-      data: {
-        profileId,
-        goalId: node.goalId,
-        nodeId: node.id,
-        mode: input.mode,
-        dampStage: initial.stage,
-        activeStrategy: initial.strategy,
-        status: "ACTIVE",
-      },
-    });
-
-    if (node.status === "NOT_STARTED") {
-      await this.prisma.knowledgeNode.update({
-        where: { id: node.id },
-        data: { status: "IN_PROGRESS", lastStudiedAt: new Date() },
-      });
-    }
 
     const prerequisiteTitles = node.incomingEdges
       .filter((e) => e.edgeType === "PREREQUISITE")
@@ -512,25 +498,57 @@ export class ClassroomService {
       habit,
     });
 
-    await this.prisma.classroomTurn.create({
-      data: {
-        sessionId: session.id,
-        turnIndex: 1,
-        role: "TUTOR",
-        blocksJson: openingBlocks as unknown as object,
-        strategyUsed: initial.strategy,
-        dampStage: initial.stage,
-      },
-    });
+    const session = await this.prisma.$transaction(async (tx) => {
+      await tx.classroomSession.deleteMany({
+        where: {
+          profileId,
+          nodeId: node.id,
+          mode: input.mode,
+          turns: { none: {} },
+        },
+      });
 
-    await this.prisma.learningEvent.create({
-      data: {
-        profileId,
-        sessionId: session.id,
-        nodeId: node.id,
-        eventType: "session_started",
-        payloadJson: { mode: input.mode, initialStage: initial.stage },
-      },
+      const created = await tx.classroomSession.create({
+        data: {
+          profileId,
+          goalId: node.goalId,
+          nodeId: node.id,
+          mode: input.mode,
+          dampStage: initial.stage,
+          activeStrategy: initial.strategy,
+          status: "ACTIVE",
+        },
+      });
+
+      if (node.status === "NOT_STARTED") {
+        await tx.knowledgeNode.update({
+          where: { id: node.id },
+          data: { status: "IN_PROGRESS", lastStudiedAt: new Date() },
+        });
+      }
+
+      await tx.classroomTurn.create({
+        data: {
+          sessionId: created.id,
+          turnIndex: 1,
+          role: "TUTOR",
+          blocksJson: openingBlocks as unknown as object,
+          strategyUsed: initial.strategy,
+          dampStage: initial.stage,
+        },
+      });
+
+      await tx.learningEvent.create({
+        data: {
+          profileId,
+          sessionId: created.id,
+          nodeId: node.id,
+          eventType: "session_started",
+          payloadJson: { mode: input.mode, initialStage: initial.stage },
+        },
+      });
+
+      return created;
     });
 
     return this.getSession(profileId, session.id);
