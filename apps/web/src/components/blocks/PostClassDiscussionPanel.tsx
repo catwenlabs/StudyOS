@@ -1,38 +1,36 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type {
   ClassroomDiscussionMessageDto,
   MistakeRecordDto,
 } from "@studyos/protocol";
-import { api } from "@/lib/api";
 
 const REMARK_PLUGINS = [remarkGfm];
 
-interface Props {
-  sessionId: string;
+interface PanelProps {
   nodeTitle: string;
   mistakes: MistakeRecordDto[];
   messages: ClassroomDiscussionMessageDto[];
-  onMessagesChange: (next: ClassroomDiscussionMessageDto[]) => void;
+  streaming: boolean;
+  streamingReply: string;
+  clearing: boolean;
+  error: string | null;
+  onAsk: (question: string) => void;
+  onClear: () => void;
 }
 
 export function PostClassDiscussionPanel({
-  sessionId,
   nodeTitle,
   mistakes,
   messages,
-  onMessagesChange,
-}: Props) {
-  const [input, setInput] = useState("");
-  const [streaming, setStreaming] = useState(false);
-  const [streamingReply, setStreamingReply] = useState("");
-  const [clearing, setClearing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const listBottomRef = useRef<HTMLDivElement>(null);
-  const messagesRef = useRef(messages);
-  messagesRef.current = messages;
-
+  streaming,
+  streamingReply,
+  clearing,
+  error,
+  onAsk,
+  onClear,
+}: PanelProps) {
   const quickPrompts = useMemo(() => {
     const prompts: string[] = [];
     if (mistakes.length > 0) {
@@ -46,105 +44,23 @@ export function PostClassDiscussionPanel({
     return prompts.slice(0, 3);
   }, [mistakes.length, nodeTitle]);
 
-  useEffect(() => {
-    if (messages.length > 0 || streamingReply) {
-      listBottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }
-  }, [messages.length, streamingReply]);
-
-  async function submitQuestion(rawText?: string) {
-    const text = (rawText ?? input).trim();
-    if (!text || streaming) return;
-
-    setInput("");
-    setError(null);
-    setStreaming(true);
-    setStreamingReply("");
-
-    const tempUserId = `temp-user-${Date.now()}`;
-    const optimisticUser: ClassroomDiscussionMessageDto = {
-      id: tempUserId,
-      sessionId,
-      role: "USER",
-      contentMarkdown: text,
-      createdAt: new Date().toISOString(),
-    };
-
-    let currentList = [...messagesRef.current, optimisticUser];
-    onMessagesChange(currentList);
-
-    let receivedFinal = false;
-
-    try {
-      await api.sendDiscussionMessageSse(
-        sessionId,
-        { message: text },
-        {
-          onUserMessage: (savedUser) => {
-            currentList = currentList.map((m) =>
-              m.id === tempUserId ? savedUser : m
-            );
-            onMessagesChange(currentList);
-          },
-          onDelta: (delta) => {
-            setStreamingReply((prev) => prev + delta);
-          },
-          onDone: (savedAssistant) => {
-            receivedFinal = true;
-            currentList = [...currentList, savedAssistant];
-            onMessagesChange(currentList);
-            setStreamingReply("");
-          },
-          onError: (payload) => {
-            setError(payload.message);
-          },
-        }
-      );
-
-      if (!receivedFinal) {
-        setStreamingReply("");
-      }
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "课后讨论发送失败，请稍后重试"
-      );
-      setStreamingReply("");
-    } finally {
-      setStreaming(false);
-    }
-  }
-
-  async function onClear() {
-    if (clearing || streaming || messages.length === 0) return;
-    setClearing(true);
-    setError(null);
-    try {
-      await api.clearDiscussionMessages(sessionId);
-      onMessagesChange([]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "清空记录失败");
-    } finally {
-      setClearing(false);
-    }
-  }
-
   return (
     <section
       id="discussion"
-      className="mt-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 shadow-xs"
+      className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 shadow-xs sm:p-5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-semibold text-[var(--text-primary)]">
               💬 课后自由讨论
             </h3>
             <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent)]">
-              已带上本节讲解、题目与你的作答
+              已带本节讲解、题目与你的作答
             </span>
           </div>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            还有没完全吃透的概念、或刚才答得比较潦草的地方？随时追问，不会影响本节评分与进度。
+            还有没吃透的概念或答得仓促的地方？直接用底部输入框追问，不影响评分与进度。
           </p>
         </div>
 
@@ -160,14 +76,14 @@ export function PostClassDiscussionPanel({
         )}
       </div>
 
-      {messages.length === 0 && !streamingReply && (
-        <div className="mt-4 flex flex-wrap gap-2">
+      {messages.length === 0 && !streamingReply && !streaming && (
+        <div className="mt-3 flex flex-wrap gap-2">
           {quickPrompts.map((prompt) => (
             <button
               key={prompt}
               type="button"
               disabled={streaming}
-              onClick={() => void submitQuestion(prompt)}
+              onClick={() => onAsk(prompt)}
               className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-1.5 text-left text-xs text-[var(--text-secondary)] transition hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-50"
             >
               {prompt}
@@ -177,17 +93,17 @@ export function PostClassDiscussionPanel({
       )}
 
       {(messages.length > 0 || streamingReply || streaming) && (
-        <div className="mt-4 max-h-[28rem] space-y-3 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)]/60 p-3.5">
+        <div className="mt-3.5 space-y-3 border-t border-[var(--border-subtle)] pt-3.5">
           {messages.map((msg) =>
             msg.role === "USER" ? (
               <div key={msg.id} className="flex justify-end">
-                <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--accent-solid)] px-3.5 py-2.5 text-sm leading-relaxed text-white shadow-xs">
+                <div className="max-w-[88%] rounded-2xl rounded-br-sm bg-[var(--accent-solid)] px-3.5 py-2.5 text-sm leading-relaxed text-white shadow-xs sm:max-w-[82%]">
                   {msg.contentMarkdown}
                 </div>
               </div>
             ) : (
               <div key={msg.id} className="flex justify-start">
-                <div className="max-w-[92%] space-y-2 rounded-2xl rounded-bl-sm border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-3 text-sm leading-relaxed text-[var(--text-primary)] shadow-xs">
+                <div className="w-full max-w-full space-y-2 rounded-2xl rounded-bl-sm bg-[var(--bg-page)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--text-primary)] sm:w-auto sm:max-w-[92%] sm:px-4 sm:py-3">
                   <ReactMarkdown
                     remarkPlugins={REMARK_PLUGINS}
                     components={{
@@ -230,7 +146,7 @@ export function PostClassDiscussionPanel({
 
           {streaming && (
             <div className="flex justify-start">
-              <div className="max-w-[92%] space-y-2 rounded-2xl rounded-bl-sm border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-3 text-sm leading-relaxed text-[var(--text-primary)] shadow-xs">
+              <div className="w-full max-w-full space-y-2 rounded-2xl rounded-bl-sm bg-[var(--bg-page)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--text-primary)] sm:w-auto sm:max-w-[92%] sm:px-4 sm:py-3">
                 {streamingReply ? (
                   <ReactMarkdown remarkPlugins={REMARK_PLUGINS}>
                     {streamingReply}
@@ -244,8 +160,6 @@ export function PostClassDiscussionPanel({
               </div>
             </div>
           )}
-
-          <div ref={listBottomRef} />
         </div>
       )}
 
@@ -254,31 +168,51 @@ export function PostClassDiscussionPanel({
           {error}
         </p>
       )}
-
-      <div className="mt-3 flex items-end gap-2">
-        <textarea
-          rows={2}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              void submitQuestion();
-            }
-          }}
-          disabled={streaming}
-          placeholder="自由提问，例如：刚才第二题为什么选 A 而不是 B？/ 这个概念在实际中怎么用？"
-          className="min-h-[44px] flex-1 resize-none rounded-xl border border-[var(--border-strong)] bg-[var(--bg-page)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] disabled:opacity-60"
-        />
-        <button
-          type="button"
-          onClick={() => void submitQuestion()}
-          disabled={streaming || !input.trim()}
-          className="shrink-0 rounded-xl bg-[var(--accent-solid)] px-4 py-2.5 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-40"
-        >
-          {streaming ? "回复中..." : "提问"}
-        </button>
-      </div>
     </section>
   );
 }
+
+interface DiscussionComposerProps {
+  sending: boolean;
+  onSubmit: (message: string) => void;
+}
+
+export const DiscussionComposer = memo(function DiscussionComposer({
+  sending,
+  onSubmit,
+}: DiscussionComposerProps) {
+  const [input, setInput] = useState("");
+
+  function handleFormSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = input.trim();
+    if (!trimmed || sending) return;
+    setInput("");
+    onSubmit(trimmed);
+  }
+
+  return (
+    <footer className="sticky bottom-0 border-t border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-3">
+      <form
+        onSubmit={handleFormSubmit}
+        className="mx-auto flex max-w-6xl items-center gap-2 sm:gap-3"
+      >
+        <input
+          type="text"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          disabled={sending}
+          placeholder="💬 课后自由提问：哪题没太懂，或换个例子再讲讲..."
+          className="min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3.5 py-2.5 text-sm outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] sm:px-4 sm:py-3"
+        />
+        <button
+          type="submit"
+          disabled={sending || !input.trim()}
+          className="shrink-0 rounded-xl bg-[var(--accent-solid)] px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-40 sm:px-6 sm:py-3"
+        >
+          {sending ? "回复中" : "提问"}
+        </button>
+      </form>
+    </footer>
+  );
+});

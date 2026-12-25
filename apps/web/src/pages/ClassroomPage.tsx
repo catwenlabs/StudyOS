@@ -11,7 +11,10 @@ import {
   queryKeys,
 } from "@/lib/queryClient";
 import { TeachingBlockRenderer } from "@/components/blocks/TeachingBlockRenderer";
-import { PostClassDiscussionPanel } from "@/components/blocks/PostClassDiscussionPanel";
+import {
+  DiscussionComposer,
+  PostClassDiscussionPanel,
+} from "@/components/blocks/PostClassDiscussionPanel";
 import { FlashcardDeck } from "@/components/blocks/FlashcardDeck";
 
 const STAGE_LABEL: Record<string, string> = {
@@ -172,6 +175,10 @@ export function ClassroomPage() {
   const [peekingNotes, setPeekingNotes] = useState(false);
   const [usedPeekThisTurn, setUsedPeekThisTurn] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [discussionStreaming, setDiscussionStreaming] = useState(false);
+  const [discussionStreamingReply, setDiscussionStreamingReply] = useState("");
+  const [discussionClearing, setDiscussionClearing] = useState(false);
+  const [discussionError, setDiscussionError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -258,15 +265,30 @@ export function ClassroomPage() {
   }, [completedNextNodeId, session, graphQuery.data]);
 
   const turnCountForScroll = session?.turns.length ?? 0;
+  const discussionCountForScroll = session?.discussionMessages?.length ?? 0;
+  const scrolledToHashRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (session?.status === "COMPLETED" && window.location.hash === "#discussion") {
+    if (
+      session?.status === "COMPLETED" &&
+      window.location.hash === "#discussion" &&
+      scrolledToHashRef.current !== session.id
+    ) {
+      scrolledToHashRef.current = session.id;
       document
         .getElementById("discussion")
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
       return;
     }
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [turnCountForScroll, streamingBlocks.length, session?.id, session?.status]);
+  }, [
+    turnCountForScroll,
+    streamingBlocks.length,
+    discussionCountForScroll,
+    discussionStreamingReply,
+    session?.id,
+    session?.status,
+  ]);
 
   const updateCachedSession = useCallback(
     (updater: (prev: ClassroomSessionDto) => ClassroomSessionDto) => {
@@ -277,6 +299,105 @@ export function ClassroomPage() {
     },
     [queryClient, sessionId]
   );
+
+  const submitDiscussion = useCallback(
+    async (rawText: string) => {
+      const text = rawText.trim();
+      const current = queryClient.getQueryData<ClassroomSessionDto>(
+        queryKeys.classroom(sessionId)
+      );
+      if (!current || !text || discussionStreaming) return;
+
+      setDiscussionError(null);
+      setDiscussionStreaming(true);
+      setDiscussionStreamingReply("");
+
+      const tempUserId = `temp-user-${Date.now()}`;
+      const optimisticUser = {
+        id: tempUserId,
+        sessionId: current.id,
+        role: "USER" as const,
+        contentMarkdown: text,
+        createdAt: new Date().toISOString(),
+      };
+
+      let currentList = [...(current.discussionMessages ?? []), optimisticUser];
+      updateCachedSession((prev) => ({
+        ...prev,
+        discussionMessages: currentList,
+      }));
+
+      try {
+        await api.sendDiscussionMessageSse(
+          current.id,
+          { message: text },
+          {
+            onUserMessage: (savedUser) => {
+              currentList = currentList.map((m) =>
+                m.id === tempUserId ? savedUser : m
+              );
+              updateCachedSession((prev) => ({
+                ...prev,
+                discussionMessages: currentList,
+              }));
+            },
+            onDelta: (delta) => {
+              setDiscussionStreamingReply((prev) => prev + delta);
+            },
+            onDone: (savedAssistant) => {
+              currentList = [...currentList, savedAssistant];
+              updateCachedSession((prev) => ({
+                ...prev,
+                discussionMessages: currentList,
+              }));
+              setDiscussionStreamingReply("");
+            },
+            onError: (payload) => {
+              setDiscussionError(payload.message);
+            },
+          }
+        );
+      } catch (err) {
+        setDiscussionError(
+          err instanceof Error ? err.message : "课后讨论发送失败，请稍后重试"
+        );
+        setDiscussionStreamingReply("");
+      } finally {
+        setDiscussionStreaming(false);
+      }
+    },
+    [discussionStreaming, queryClient, sessionId, updateCachedSession]
+  );
+
+  const clearDiscussion = useCallback(async () => {
+    const current = queryClient.getQueryData<ClassroomSessionDto>(
+      queryKeys.classroom(sessionId)
+    );
+    if (
+      !current ||
+      discussionClearing ||
+      discussionStreaming ||
+      (current.discussionMessages?.length ?? 0) === 0
+    ) {
+      return;
+    }
+    setDiscussionClearing(true);
+    setDiscussionError(null);
+    try {
+      await api.clearDiscussionMessages(current.id);
+      updateCachedSession((prev) => ({ ...prev, discussionMessages: [] }));
+    } catch (err) {
+      setDiscussionError(err instanceof Error ? err.message : "清空记录失败");
+    } finally {
+      setDiscussionClearing(false);
+    }
+  }, [
+    discussionClearing,
+    discussionStreaming,
+    queryClient,
+    sessionId,
+    updateCachedSession,
+  ]);
 
   const submitResponse = useCallback(
     async (payload: {
@@ -680,129 +801,130 @@ export function ClassroomPage() {
           )}
 
           {isCompleted && (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-6 dark:border-emerald-800/70 dark:bg-emerald-950/40">
-              <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
-                🎉 本节微课已完成
-              </p>
-              {session.summaryMarkdown && (
-                <div className="mt-2 space-y-2 text-sm leading-relaxed text-[var(--text-primary)]">
-                  <ReactMarkdown
-                    remarkPlugins={REMARK_PLUGINS}
-                    components={{
-                      p: ({ children }) => (
-                        <p className="leading-relaxed">{children}</p>
-                      ),
-                      strong: ({ children }) => (
-                        <strong className="font-semibold text-emerald-900 dark:text-emerald-200">
-                          {children}
-                        </strong>
-                      ),
-                      ul: ({ children }) => (
-                        <ul className="list-disc space-y-1 pl-5">{children}</ul>
-                      ),
-                      ol: ({ children }) => (
-                        <ol className="list-decimal space-y-1 pl-5">{children}</ol>
-                      ),
-                    }}
+            <>
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 sm:p-6 dark:border-emerald-800/70 dark:bg-emerald-950/40">
+                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                  🎉 本节微课已完成
+                </p>
+                {session.summaryMarkdown && (
+                  <div className="mt-2 space-y-2 text-sm leading-relaxed text-[var(--text-primary)]">
+                    <ReactMarkdown
+                      remarkPlugins={REMARK_PLUGINS}
+                      components={{
+                        p: ({ children }) => (
+                          <p className="leading-relaxed">{children}</p>
+                        ),
+                        strong: ({ children }) => (
+                          <strong className="font-semibold text-emerald-900 dark:text-emerald-200">
+                            {children}
+                          </strong>
+                        ),
+                        ul: ({ children }) => (
+                          <ul className="list-disc space-y-1 pl-5">{children}</ul>
+                        ),
+                        ol: ({ children }) => (
+                          <ol className="list-decimal space-y-1 pl-5">{children}</ol>
+                        ),
+                      }}
+                    >
+                      {session.summaryMarkdown}
+                    </ReactMarkdown>
+                  </div>
+                )}
+                <div className="mt-4 flex flex-wrap gap-2.5 sm:gap-3">
+                  {derivedNextNodeId && (
+                    <button
+                      type="button"
+                      onClick={goNextNode}
+                      disabled={goingNext || restarting || expandingCurrent}
+                      className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      {goingNext ? "正在准备下一课..." : "进入下一课 →"}
+                    </button>
+                  )}
+                  {canExpandCurrentNode && (
+                    <button
+                      type="button"
+                      onClick={onExpandCurrentNode}
+                      disabled={goingNext || restarting || expandingCurrent}
+                      className="rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-2 text-xs font-semibold text-[var(--accent)] transition hover:opacity-90 disabled:opacity-50"
+                    >
+                      {expandingCurrent
+                        ? "正在拆解细分专题..."
+                        : "🔍 深入拆解本节（展开 3 个子专题）"}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={restartCurrentLesson}
+                    disabled={goingNext || restarting || expandingCurrent}
+                    className="rounded-xl border border-emerald-300 bg-[var(--bg-card)] px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-700/70 dark:text-emerald-200 dark:hover:bg-emerald-950/60"
                   >
-                    {session.summaryMarkdown}
-                  </ReactMarkdown>
+                    {restarting ? "正在重新备课..." : "重新学一遍"}
+                  </button>
+                  <Link
+                    to="/goals/$goalId"
+                    params={{ goalId: session.goalId }}
+                    className="rounded-xl border border-emerald-300 bg-[var(--bg-card)] px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:border-emerald-700/70 dark:text-emerald-200 dark:hover:bg-emerald-950/60"
+                  >
+                    返回课程全景
+                  </Link>
                 </div>
-              )}
-              <div className="mt-4 flex flex-wrap gap-3">
-                {derivedNextNodeId && (
-                  <button
-                    type="button"
-                    onClick={goNextNode}
-                    disabled={goingNext || restarting || expandingCurrent}
-                    className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                  >
-                    {goingNext ? "正在准备下一课..." : "进入下一课 →"}
-                  </button>
-                )}
-                {canExpandCurrentNode && (
-                  <button
-                    type="button"
-                    onClick={onExpandCurrentNode}
-                    disabled={goingNext || restarting || expandingCurrent}
-                    className="rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-2 text-xs font-semibold text-[var(--accent)] transition hover:opacity-90 disabled:opacity-50"
-                  >
-                    {expandingCurrent
-                      ? "正在拆解细分专题..."
-                      : "🔍 深入拆解本节（展开 3 个子专题）"}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={restartCurrentLesson}
-                  disabled={goingNext || restarting || expandingCurrent}
-                  className="rounded-xl border border-emerald-300 bg-[var(--bg-card)] px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-700/70 dark:text-emerald-200 dark:hover:bg-emerald-950/60"
-                >
-                  {restarting ? "正在重新备课..." : "重新学一遍"}
-                </button>
-                <Link
-                  to="/goals/$goalId"
-                  params={{ goalId: session.goalId }}
-                  className="rounded-xl border border-emerald-300 bg-[var(--bg-card)] px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:border-emerald-700/70 dark:text-emerald-200 dark:hover:bg-emerald-950/60"
-                >
-                  返回课程全景
-                </Link>
-              </div>
 
-              {session.nodeFeynmanExplanation && (
-                <div className="mt-4 rounded-xl border border-purple-200 bg-purple-50/70 p-4 dark:border-purple-800/70 dark:bg-purple-950/40">
-                  <p className="text-xs font-semibold text-purple-800 dark:text-purple-300">
-                    🗣️ 我的费曼白话沉淀（已同步至课程大纲）
-                  </p>
-                  <p className="mt-1.5 text-sm leading-relaxed text-purple-950 dark:text-purple-100">
-                    “{session.nodeFeynmanExplanation}”
-                  </p>
-                </div>
-              )}
+                {session.nodeFeynmanExplanation && (
+                  <div className="mt-4 rounded-xl border border-purple-200 bg-purple-50/70 p-3.5 sm:p-4 dark:border-purple-800/70 dark:bg-purple-950/40">
+                    <p className="text-xs font-semibold text-purple-800 dark:text-purple-300">
+                      🗣️ 我的费曼白话沉淀（已同步至课程大纲）
+                    </p>
+                    <p className="mt-1.5 text-sm leading-relaxed text-purple-950 dark:text-purple-100">
+                      “{session.nodeFeynmanExplanation}”
+                    </p>
+                  </div>
+                )}
+
+                {currentNodeChildren.length > 0 && (
+                  <div className="mt-4 border-t border-emerald-200/80 pt-4 dark:border-emerald-800/60">
+                    <p className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">
+                      本节已展开的深入子专题（点击直接进入深挖）：
+                    </p>
+                    <div className="mt-2.5 grid gap-2 sm:grid-cols-3">
+                      {currentNodeChildren.map((child) => (
+                        <button
+                          key={child.id}
+                          type="button"
+                          disabled={Boolean(startingSubNodeId)}
+                          onClick={() => enterSubNodeLesson(child.id)}
+                          className="w-full min-w-0 rounded-xl border border-emerald-200 bg-[var(--bg-card)] p-3 text-left transition hover:border-[var(--accent)] disabled:opacity-50 dark:border-emerald-800/60"
+                        >
+                          <p className="line-clamp-1 text-xs font-semibold text-[var(--text-primary)]">
+                            {startingSubNodeId === child.id
+                              ? "正在进入..."
+                              : child.title}
+                          </p>
+                          <p className="mt-1 line-clamp-2 text-[11px] text-[var(--text-secondary)]">
+                            {child.summary}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
 
               <FlashcardDeck cards={session.flashcards ?? []} />
 
               <PostClassDiscussionPanel
-                sessionId={session.id}
                 nodeTitle={session.nodeTitle}
                 mistakes={session.mistakes ?? []}
                 messages={session.discussionMessages ?? []}
-                onMessagesChange={(next) => {
-                  updateCachedSession((prev) => ({
-                    ...prev,
-                    discussionMessages: next,
-                  }));
-                }}
+                streaming={discussionStreaming}
+                streamingReply={discussionStreamingReply}
+                clearing={discussionClearing}
+                error={discussionError}
+                onAsk={(q) => void submitDiscussion(q)}
+                onClear={() => void clearDiscussion()}
               />
-
-              {currentNodeChildren.length > 0 && (
-                <div className="mt-4 border-t border-emerald-200/80 pt-4 dark:border-emerald-800/60">
-                  <p className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">
-                    本节已展开的深入子专题（点击直接进入深挖）：
-                  </p>
-                  <div className="mt-2.5 grid gap-2 sm:grid-cols-3">
-                    {currentNodeChildren.map((child) => (
-                      <button
-                        key={child.id}
-                        type="button"
-                        disabled={Boolean(startingSubNodeId)}
-                        onClick={() => enterSubNodeLesson(child.id)}
-                        className="w-full min-w-0 rounded-xl border border-emerald-200 bg-[var(--bg-card)] p-3 text-left transition hover:border-[var(--accent)] disabled:opacity-50 dark:border-emerald-800/60"
-                      >
-                        <p className="line-clamp-1 text-xs font-semibold text-[var(--text-primary)]">
-                          {startingSubNodeId === child.id
-                            ? "正在进入..."
-                            : child.title}
-                        </p>
-                        <p className="mt-1 line-clamp-2 text-[11px] text-[var(--text-secondary)]">
-                          {child.summary}
-                        </p>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+            </>
           )}
 
           {error && (
@@ -815,12 +937,17 @@ export function ClassroomPage() {
         </div>
       </div>
 
-      {!isCompleted && (
+      {!isCompleted ? (
         <ClassroomComposer
           sending={sending}
           masteryScore={session.nodeMasteryScore}
           onSubmit={submitResponse}
           onManualComplete={onManualComplete}
+        />
+      ) : (
+        <DiscussionComposer
+          sending={discussionStreaming}
+          onSubmit={(q) => void submitDiscussion(q)}
         />
       )}
     </div>

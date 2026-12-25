@@ -32,17 +32,22 @@ export function FlashcardDeck({ cards }: { cards: FlashcardDto[] }) {
   }
 
   return (
-    <div className="mt-4 border-t border-emerald-200/80 pt-4 dark:border-emerald-800/60">
+    <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-xs sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">
-          🃏 本节记忆卡片（难题置顶 · 点击翻转自测，将在 1 / 3 / 7 天复习中重考）
-        </p>
-        <span className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
+        <div>
+          <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+            🃏 本节记忆卡片
+          </h3>
+          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+            难题置顶 · 点击翻转自测，将在 1 / 3 / 7 天复习中重考
+          </p>
+        </div>
+        <span className="rounded-full bg-[var(--bg-elevated)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
           共 {cards.length} 张
         </span>
       </div>
 
-      <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
+      <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
         {cards.map((card, idx) => {
           const isFlipped = Boolean(flippedIds[card.id]);
           const diff = DIFFICULTY_META[card.difficulty] ?? DIFFICULTY_META.medium;
@@ -51,10 +56,10 @@ export function FlashcardDeck({ cards }: { cards: FlashcardDto[] }) {
               key={card.id}
               type="button"
               onClick={() => toggleCard(card.id)}
-              className={`group flex min-h-[112px] flex-col justify-between rounded-xl border p-3.5 text-left transition ${
+              className={`group flex min-h-[108px] flex-col justify-between rounded-xl border p-3.5 text-left transition ${
                 isFlipped
-                  ? "border-emerald-400 bg-emerald-50/90 dark:border-emerald-700 dark:bg-emerald-950/60"
-                  : "border-emerald-200/90 bg-[var(--bg-card)] hover:border-[var(--accent)] dark:border-emerald-800/60"
+                  ? "border-emerald-300 bg-emerald-50/80 dark:border-emerald-700/80 dark:bg-emerald-950/50"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-page)] hover:border-[var(--accent)]"
               }`}
             >
               <div className="flex items-center justify-between gap-2">
@@ -79,6 +84,6 @@ export function FlashcardDeck({ cards }: { cards: FlashcardDto[] }) {
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }
