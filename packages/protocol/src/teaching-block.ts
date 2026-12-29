@@ -109,6 +109,81 @@ export const DiagramBlockSchema = z.object({
   caption: z.string().optional(),
 });
 
+export const AnimationWeightItemSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  tag: z.string().optional(),
+});
+export type AnimationWeightItem = z.infer<typeof AnimationWeightItemSchema>;
+
+export const AnimationWeightEntrySchema = z.object({
+  targetId: z.string().min(1),
+  weight: z.number().min(0),
+  score: z.number().optional(),
+});
+export type AnimationWeightEntry = z.infer<typeof AnimationWeightEntrySchema>;
+
+export const AnimationWeightScenarioSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  focusId: z.string().min(1),
+  question: z.string().optional(),
+  weights: z.array(AnimationWeightEntrySchema).min(1),
+  summary: z.string().optional(),
+});
+export type AnimationWeightScenario = z.infer<
+  typeof AnimationWeightScenarioSchema
+>;
+
+export const AnimationWeightPhaseSchema = z.enum([
+  "query",
+  "match",
+  "normalize",
+  "aggregate",
+]);
+export type AnimationWeightPhase = z.infer<typeof AnimationWeightPhaseSchema>;
+
+export const AnimationWeightStepSchema = z.object({
+  title: z.string().min(1),
+  badge: z.string().optional(),
+  description: z.string().min(1),
+  phase: AnimationWeightPhaseSchema,
+});
+export type AnimationWeightStep = z.infer<typeof AnimationWeightStepSchema>;
+
+export const AnimationFlowEdgeRefSchema = z.object({
+  from: z.string().min(1),
+  to: z.string().min(1),
+});
+export type AnimationFlowEdgeRef = z.infer<typeof AnimationFlowEdgeRefSchema>;
+
+export const AnimationFlowStepSchema = z.object({
+  title: z.string().min(1),
+  description: z.string().min(1),
+  activeNodeIds: z.array(z.string().min(1)),
+  activeEdges: z.array(AnimationFlowEdgeRefSchema).optional(),
+  nodeBadges: z.record(z.string(), z.string()).optional(),
+});
+export type AnimationFlowStep = z.infer<typeof AnimationFlowStepSchema>;
+
+export const AnimationBlockSchema = z.object({
+  id: z.string(),
+  type: z.literal("animation"),
+  title: z.string(),
+  mode: z.enum(["weight_arcs", "flow_steps"]),
+  caption: z.string().optional(),
+  // weight_arcs fields
+  items: z.array(AnimationWeightItemSchema).optional(),
+  scenarios: z.array(AnimationWeightScenarioSchema).optional(),
+  weightSteps: z.array(AnimationWeightStepSchema).optional(),
+  // flow_steps fields
+  direction: z.enum(["TB", "LR"]).optional(),
+  nodes: z.array(DiagramNodeSchema).optional(),
+  edges: z.array(DiagramEdgeSchema).optional(),
+  steps: z.array(AnimationFlowStepSchema).optional(),
+});
+export type AnimationBlock = z.infer<typeof AnimationBlockSchema>;
+
 export const SocraticPromptBlockSchema = z.object({
   id: z.string(),
   type: z.literal("socratic_prompt"),
@@ -172,6 +247,7 @@ export const TeachingBlockSchema = z.discriminatedUnion("type", [
   FormulaBlockSchema,
   ChartBlockSchema,
   DiagramBlockSchema,
+  AnimationBlockSchema,
   SocraticPromptBlockSchema,
   FeynmanCheckBlockSchema,
   QuizBlockSchema,

@@ -20,6 +20,8 @@ export interface ReviewContext {
   preferredCardTypes?: string[];
   /** Whether the learner explicitly asked for a diagram or quiz on this turn. */
   explicitDiagramRequested?: boolean;
+  /** Whether the learner explicitly asked for an interactive animation on this turn. */
+  explicitAnimationRequested?: boolean;
   /** Optional parent node title for node_expand duplicate check. */
   parentTitle?: string;
 }
@@ -218,6 +220,35 @@ export class AiOutputReviewerService {
                 flags.push(`diagram 语法校验失败：${err}`);
               }
             }
+          }
+        }
+
+        // Enforce animation cooldown / over-frequency guard unless explicitly requested
+        if (
+          type === "animation" &&
+          !ctx.explicitAnimationRequested &&
+          blockedSet.has("animation")
+        ) {
+          flags.push("animation 处于冷却期/频次过高，已自动移除冗余动画卡片");
+          continue;
+        }
+
+        if (type === "animation") {
+          const mode = String(blk.mode ?? "");
+          if (mode === "weight_arcs") {
+            const items = Array.isArray(blk.items) ? blk.items : [];
+            const scenarios = Array.isArray(blk.scenarios) ? blk.scenarios : [];
+            if (items.length < 2 || scenarios.length < 1) {
+              flags.push("animation(weight_arcs) 缺少有效的 items 或 scenarios");
+            }
+          } else if (mode === "flow_steps") {
+            const nodes = Array.isArray(blk.nodes) ? blk.nodes : [];
+            const steps = Array.isArray(blk.steps) ? blk.steps : [];
+            if (nodes.length < 2 || steps.length < 2) {
+              flags.push("animation(flow_steps) 至少需要 2 个节点与 2 个演化步骤");
+            }
+          } else {
+            flags.push("animation 缺少合法的 mode（仅支持 weight_arcs 或 flow_steps）");
           }
         }
 

@@ -6,6 +6,7 @@ import "katex/dist/katex.min.css";
 import { sanitizeMermaidCode, type TeachingBlock } from "@studyos/protocol";
 import { useIsDarkMode } from "@/components/theme/ThemeProvider";
 import { FlowDiagramCard } from "./FlowDiagramCard";
+import { AnimationCard } from "./AnimationCard";
 
 const REMARK_PLUGINS = [remarkGfm];
 
@@ -470,6 +471,9 @@ export const TeachingBlockRenderer = memo(function TeachingBlockRenderer({
           caption={block.caption}
         />
       );
+
+    case "animation":
+      return <AnimationCard block={block} />;
 
     case "socratic_prompt":
       return (

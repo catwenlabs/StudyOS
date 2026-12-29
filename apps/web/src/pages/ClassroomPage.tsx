@@ -94,6 +94,18 @@ const ClassroomComposer = memo(function ClassroomComposer({
             disabled={sending}
             onClick={() =>
               onSubmit({
+                message: "这里比较抽象，请用分步交互动画直观演示一下它的运作过程。",
+              })
+            }
+            className="shrink-0 rounded-full border border-sky-200 bg-sky-50/70 px-3 py-1 text-xs font-medium text-sky-700 hover:border-sky-400 hover:bg-sky-100/70 disabled:opacity-40 dark:border-sky-800/70 dark:bg-sky-950/40 dark:text-sky-300 dark:hover:bg-sky-900/50"
+          >
+            🎬 动画演示一下
+          </button>
+          <button
+            type="button"
+            disabled={sending}
+            onClick={() =>
+              onSubmit({
                 message: "请出一道实战小测验考考我，检验我是不是真懂了。",
               })
             }

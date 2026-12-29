@@ -216,6 +216,186 @@ function normalizeRawBlock(raw: Record<string, unknown>): Record<string, unknown
       );
       obj.mermaid = sanitizeMermaidCode(rawMermaid);
     }
+  } else if (obj.type === "animation") {
+    obj.title = obj.title ?? "交互原理动画";
+    const rawMode = String(obj.mode ?? "").trim().toLowerCase();
+    const mode =
+      rawMode === "weight_arcs" ||
+      (rawMode !== "flow_steps" && Array.isArray(obj.items) && Array.isArray(obj.scenarios))
+        ? "weight_arcs"
+        : "flow_steps";
+    obj.mode = mode;
+
+    if (mode === "weight_arcs") {
+      const seenItemIds = new Set<string>();
+      const normalizedItems = (Array.isArray(obj.items) ? obj.items : [])
+        .map((rawItem, idx) => {
+          if (!rawItem || typeof rawItem !== "object") return null;
+          const it = rawItem as Record<string, unknown>;
+          const id = String(it.id ?? `i${idx + 1}`).trim();
+          const label = String(it.label ?? it.text ?? it.name ?? "").trim();
+          if (!id || !label || seenItemIds.has(id)) return null;
+          seenItemIds.add(id);
+          const tag = it.tag ? String(it.tag).trim() : undefined;
+          return { id, label, ...(tag ? { tag } : {}) };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+      const normalizedScenarios = (Array.isArray(obj.scenarios) ? obj.scenarios : [])
+        .map((rawSc, idx) => {
+          if (!rawSc || typeof rawSc !== "object") return null;
+          const sc = rawSc as Record<string, unknown>;
+          const id = String(sc.id ?? `s${idx + 1}`).trim();
+          const label = String(sc.label ?? sc.title ?? `语境 ${idx + 1}`).trim();
+          const focusId = String(sc.focusId ?? normalizedItems[0]?.id ?? "").trim();
+          if (!id || !label || !focusId || !seenItemIds.has(focusId)) return null;
+          const rawWeights = Array.isArray(sc.weights) ? sc.weights : [];
+          const normalizedWeights = rawWeights
+            .map((rawW) => {
+              if (!rawW || typeof rawW !== "object") return null;
+              const w = rawW as Record<string, unknown>;
+              const targetId = String(w.targetId ?? w.id ?? "").trim();
+              const weightNum = Number(w.weight);
+              if (!targetId || !seenItemIds.has(targetId) || !Number.isFinite(weightNum) || weightNum < 0) {
+                return null;
+              }
+              const scoreNum = w.score !== undefined ? Number(w.score) : undefined;
+              return {
+                targetId,
+                weight: weightNum,
+                ...(scoreNum !== undefined && Number.isFinite(scoreNum) ? { score: scoreNum } : {}),
+              };
+            })
+            .filter((x): x is NonNullable<typeof x> => Boolean(x));
+          if (normalizedWeights.length === 0) return null;
+          const question = sc.question ? String(sc.question).trim() : undefined;
+          const summary = sc.summary ? String(sc.summary).trim() : undefined;
+          return {
+            id,
+            label,
+            focusId,
+            ...(question ? { question } : {}),
+            weights: normalizedWeights,
+            ...(summary ? { summary } : {}),
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+      const validPhases = new Set(["query", "match", "normalize", "aggregate"]);
+      const rawWSteps = Array.isArray(obj.weightSteps) ? obj.weightSteps : [];
+      const normalizedWSteps = rawWSteps
+        .map((rawSt) => {
+          if (!rawSt || typeof rawSt !== "object") return null;
+          const st = rawSt as Record<string, unknown>;
+          const title = String(st.title ?? "").trim();
+          const description = String(st.description ?? "").trim();
+          const phase = String(st.phase ?? "").trim().toLowerCase();
+          if (!title || !description || !validPhases.has(phase)) return null;
+          const badge = st.badge ? String(st.badge).trim() : undefined;
+          return { title, description, phase, ...(badge ? { badge } : {}) };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+      obj.items = normalizedItems;
+      obj.scenarios = normalizedScenarios;
+      if (normalizedWSteps.length > 0) {
+        obj.weightSteps = normalizedWSteps;
+      } else {
+        delete obj.weightSteps;
+      }
+      delete obj.nodes;
+      delete obj.edges;
+      delete obj.steps;
+    } else {
+      const validKinds = new Set(["default", "start", "end", "decision", "highlight"]);
+      const seenIds = new Set<string>();
+      const normalizedNodes = (Array.isArray(obj.nodes) ? obj.nodes : [])
+        .map((rawNode, idx) => {
+          if (!rawNode || typeof rawNode !== "object") return null;
+          const n = rawNode as Record<string, unknown>;
+          const id = String(n.id ?? `n${idx + 1}`).trim();
+          const label = String(n.label ?? n.title ?? n.text ?? n.name ?? "").trim();
+          if (!id || !label || seenIds.has(id)) return null;
+          seenIds.add(id);
+          const sublabel = n.sublabel ? String(n.sublabel).trim() : undefined;
+          const rawKind = typeof n.kind === "string" ? n.kind.trim().toLowerCase() : undefined;
+          const kind = rawKind && validKinds.has(rawKind) ? rawKind : undefined;
+          return {
+            id,
+            label,
+            ...(sublabel ? { sublabel } : {}),
+            ...(kind ? { kind } : {}),
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+      const normalizedEdges = (Array.isArray(obj.edges) ? obj.edges : [])
+        .map((rawEdge) => {
+          if (!rawEdge || typeof rawEdge !== "object") return null;
+          const e = rawEdge as Record<string, unknown>;
+          const from = String(e.from ?? e.source ?? "").trim();
+          const to = String(e.to ?? e.target ?? "").trim();
+          if (!from || !to || !seenIds.has(from) || !seenIds.has(to)) return null;
+          const label = e.label ? String(e.label).trim() : undefined;
+          const style = e.style === "dashed" ? "dashed" : e.style === "solid" ? "solid" : undefined;
+          return {
+            from,
+            to,
+            ...(label ? { label } : {}),
+            ...(style ? { style } : {}),
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+      const normalizedSteps = (Array.isArray(obj.steps) ? obj.steps : [])
+        .map((rawStep, idx) => {
+          if (!rawStep || typeof rawStep !== "object") return null;
+          const s = rawStep as Record<string, unknown>;
+          const title = String(s.title ?? `步骤 ${idx + 1}`).trim();
+          const description = String(s.description ?? s.text ?? "").trim();
+          if (!title || !description) return null;
+          const activeNodeIds = (Array.isArray(s.activeNodeIds) ? s.activeNodeIds : [])
+            .map((x) => String(x).trim())
+            .filter((id) => seenIds.has(id));
+          const activeEdges = (Array.isArray(s.activeEdges) ? s.activeEdges : [])
+            .map((ae) => {
+              if (!ae || typeof ae !== "object") return null;
+              const rec = ae as Record<string, unknown>;
+              const from = String(rec.from ?? rec.source ?? "").trim();
+              const to = String(rec.to ?? rec.target ?? "").trim();
+              if (!from || !to || !seenIds.has(from) || !seenIds.has(to)) return null;
+              return { from, to };
+            })
+            .filter((x): x is NonNullable<typeof x> => Boolean(x));
+          const nodeBadges: Record<string, string> = {};
+          if (s.nodeBadges && typeof s.nodeBadges === "object" && !Array.isArray(s.nodeBadges)) {
+            for (const [k, v] of Object.entries(s.nodeBadges as Record<string, unknown>)) {
+              const id = k.trim();
+              const val = String(v ?? "").trim();
+              if (seenIds.has(id) && val) {
+                nodeBadges[id] = val;
+              }
+            }
+          }
+          return {
+            title,
+            description,
+            activeNodeIds,
+            ...(activeEdges.length > 0 ? { activeEdges } : {}),
+            ...(Object.keys(nodeBadges).length > 0 ? { nodeBadges } : {}),
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+      const rawDir = typeof obj.direction === "string" ? obj.direction.toUpperCase() : "";
+      obj.direction = rawDir === "TB" ? "TB" : "LR";
+      obj.nodes = normalizedNodes;
+      obj.edges = normalizedEdges;
+      obj.steps = normalizedSteps;
+      delete obj.items;
+      delete obj.scenarios;
+      delete obj.weightSteps;
+    }
   }
 
   return obj;
@@ -242,6 +422,19 @@ function sanitizeBlocks(
         !parsed.data.mermaid?.trim()
       ) {
         continue;
+      }
+      if (parsed.data.type === "animation") {
+        const isValidWeight =
+          parsed.data.mode === "weight_arcs" &&
+          (parsed.data.items?.length ?? 0) >= 2 &&
+          (parsed.data.scenarios?.length ?? 0) >= 1;
+        const isValidFlow =
+          parsed.data.mode === "flow_steps" &&
+          (parsed.data.nodes?.length ?? 0) >= 2 &&
+          (parsed.data.steps?.length ?? 0) >= 2;
+        if (!isValidWeight && !isValidFlow) {
+          continue;
+        }
       }
       if (INTERACTIVE_TYPES.has(parsed.data.type)) {
         if (hasInteractive) {
@@ -297,14 +490,15 @@ function isOralClaimOnlyHeuristic(message: string): boolean {
 
 function isMetaControlRequestHeuristic(message: string): boolean {
   const trimmed = message.trim();
-  if (trimmed.length > 40) return false;
+  if (trimmed.length > 48) return false;
   return (
     /^(请)?(出|来)(一道|个|几道).*(测验|题|考考我|检验)/.test(trimmed) ||
-    /^(这里)?(还)?(不太懂|没太懂|没听懂).*(换|再讲|例子)/.test(trimmed) ||
+    /^(这里)?(还)?(不太懂|没太懂|没听懂|比较抽象).*(换|再讲|例子|动画|演示)/.test(trimmed) ||
+    /^(请)?(用)?(分步)?(交互)?(动画|动图|动态演示|模拟一下).*(演示|讲|看看)/.test(trimmed) ||
     /^(我理解了|明白了|懂了)[，,。！!]*(请)?(继续下一步|继续|给我一个检验题)/.test(
       trimmed
     ) ||
-    /^(继续下一步|换种讲法|换个例子讲|出题考考我)[。！!]*$/.test(trimmed)
+    /^(继续下一步|换种讲法|换个例子讲|出题考考我|动画演示一下)[。！!]*$/.test(trimmed)
   );
 }
 
@@ -1213,6 +1407,8 @@ export class ClassroomService {
         activeStrategy: input.activeStrategy,
         isFrameworkOverview: input.isFrameworkOverview,
         lessonOrderIndex: input.lessonOrderIndex,
+        nodeTitle: input.nodeTitle,
+        nodeSummary: input.nodeSummary,
       });
 
       const systemPrompt = assembleSystemPrompt({
@@ -1312,6 +1508,7 @@ export class ClassroomService {
       dampStage: DampStage;
       activeStrategy: string;
       turnCount: number;
+      consecutiveErrors?: number;
       feynmanProbeCount: number;
       inBacktrack: boolean;
       backtrackTopic: string | null;
@@ -1373,6 +1570,9 @@ export class ClassroomService {
         activeStrategy: effectiveStrategy,
         isFrameworkOverview: !input.session.node.parentNodeId,
         learnerMessage: input.learnerMessage,
+        nodeTitle: input.session.node.title,
+        nodeSummary: input.session.node.summary,
+        consecutiveErrors: input.session.consecutiveErrors,
       });
 
       const systemPrompt = assembleSystemPrompt({
@@ -1431,6 +1631,7 @@ export class ClassroomService {
               : []),
           ],
           explicitDiagramRequested: cardDiversity.explicitDiagramRequested,
+          explicitAnimationRequested: cardDiversity.explicitAnimationRequested,
         },
       });
 

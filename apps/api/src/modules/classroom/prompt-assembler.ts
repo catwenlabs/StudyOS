@@ -39,7 +39,7 @@ const STRATEGY_INSTRUCTIONS: Record<TeachingStrategy, string> = {
   feynman_teachback: "触发费曼反向教学：请学习者用自己的话讲给不懂的人听，检验是否真懂。",
   contrast_boundary: "通过对比相似或易混淆概念，帮助学习者建立清晰的知识边界。",
   counterexample_shock: "给出一个反直觉案例或反例，打破错误直觉并加深理解。",
-  visual_chart: "优先使用 diagram（结构化原理/流程图）或 chart（ECharts 数据图）/ formula（KaTeX）直观展示结构、流向与数量规律。",
+  visual_chart: "优先使用 animation（分步交互动画，适合动态演化/注意力权重等抽象机制）、diagram（结构化原理/流程图）或 chart（ECharts 数据图）/ formula（KaTeX）直观展示结构、流向与数量规律。",
   prerequisite_backtrack: "当前处于堂内前置补课模式：用极简 1-2 步补齐缺失的前置概念，完成后再回到原主题。",
 };
 
@@ -169,7 +169,8 @@ export function assembleSystemPrompt(input: PromptAssemblyInput): string {
     '  "feynmanRefinedNote": "当本轮学习者通过费曼检验或给出高质量白话解释（passedExplainCheck=true 且 score>=75）时，忠实保留学习者原话与比喻、仅做极轻润色提炼为 1~3 句「我的白话版本」（≤160字）；否则为 null",',
     '  "summaryMarkdown": "仅在 COMPLETED 阶段填写本节学习小结，否则 null"',
     "}",
-    '可用 block type：explanation(id,type,title?,markdown), diagram(id,type,title,direction:"TB"|"LR",nodes:[{id,label,sublabel?,kind?:"default"|"start"|"end"|"decision"|"highlight"}],edges:[{from,to,label?,style?:"solid"|"dashed"}],caption?), analogy(id,type,title,familiarDomain,scenario,mappings:[{familiar,target}]), formula(id,type,title?,latex,explanation), chart(id,type,title,chartType,option,caption?), socratic_prompt(id,type,question,hint?), feynman_check(id,type,prompt,targetAudience,round?:"initial"|"followup",jargonSpotted?:string[],clarityTip?), quiz(id,type,questionId,questionType,stem,options:[{id,label}]), story_card(id,type,character,emoji?,title?,narration), tap_choice(id,type,questionId,prompt,choices:[{id,label,emoji?}]).',
+    '可用 block type：explanation(id,type,title?,markdown), animation(id,type,title,mode:"weight_arcs"|"flow_steps",caption?,...), diagram(id,type,title,direction:"TB"|"LR",nodes:[{id,label,sublabel?,kind?:"default"|"start"|"end"|"decision"|"highlight"}],edges:[{from,to,label?,style?:"solid"|"dashed"}],caption?), analogy(id,type,title,familiarDomain,scenario,mappings:[{familiar,target}]), formula(id,type,title?,latex,explanation), chart(id,type,title,chartType,option,caption?), socratic_prompt(id,type,question,hint?), feynman_check(id,type,prompt,targetAudience,round?:"initial"|"followup",jargonSpotted?:string[],clarityTip?), quiz(id,type,questionId,questionType,stem,options:[{id,label}]), story_card(id,type,character,emoji?,title?,narration), tap_choice(id,type,questionId,prompt,choices:[{id,label,emoji?}]).',
+    'animation 使用规范（两种模式，均严禁输出原始 HTML）：1) mode:"weight_arcs"（适合注意力机制/权重分配/相关性聚焦/概率归因）：提供 items:[{id,label,tag?}]（4~8个词或要素）、scenarios:[{id,label,focusId,question?,weights:[{targetId,weight(0-100),score?}],summary?}]（1~2个对比语境，如“太累了”vs“太宽了”），可选 weightSteps:[{title,badge?,description,phase:"query"|"match"|"normalize"|"aggregate"}]；2) mode:"flow_steps"（适合反向传播/梯度下降/协议握手/事件循环/状态流转/传导机制）：提供 direction:"LR"|"TB"、nodes:[{id,label,sublabel?,kind?}]（3~7个节点）、edges:[{from,to,label?}]、steps:[{title,description,activeNodeIds:string[],activeEdges?:[{from,to}],nodeBadges?:{[nodeId]:"当前状态或数值"}}]（3~5步，每步清晰体现状态变化）。克制使用：纯定义/历史/列表概念不要用 animation，整节课最多 1~2 次（学习者主动要求时除外）。',
     "diagram 使用纪律（务必克制）：整节微课堂最多出现 1~2 次 diagram，且最近 2 轮已画过图时本轮禁止再画（除非学习者主动要求画图）；仅在多环节流程、系统架构、分支对照或复杂因果纯文字容易绕晕时才画，点评、纠偏、追问、收官轮次一律不画。必须使用结构化 nodes + edges（严禁输出 mermaid 字段）：保持 4~8 个节点，id 用简短英文（如 n1, n2），label 简明直观（≤18字），必要时用 sublabel 补充一句短说明，kind 可选 start/end/decision/highlight/default；edges 的 from/to 必须严格匹配 nodes 中已存在的 id，分支条件写在 edge.label，弱关联/反馈回路可用 style:\"dashed\"；竖向流程用 direction:\"TB\"，横向链路用 direction:\"LR\"。",
   ].join("\n");
 

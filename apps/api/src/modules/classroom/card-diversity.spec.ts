@@ -1,6 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { buildCardDiversityPlan } from "./card-diversity";
+import {
+  assessAnimationSuitability,
+  buildCardDiversityPlan,
+} from "./card-diversity";
 
 describe("Teaching Card Diversity Scheduler", () => {
   it("puts diagram into cooldown for 2 turns after it appears and promotes underused rich cards", () => {
@@ -87,5 +90,66 @@ describe("Teaching Card Diversity Scheduler", () => {
       isFrameworkOverview: true,
     });
     assert.equal(turn4.recommendedInteractive, "feynman_check");
+  });
+
+  it("auto-detects animation-suitable concepts and picks the matching mode", () => {
+    const attn = assessAnimationSuitability(
+      "Transformer 自注意力机制",
+      "理解 Query、Key、Value 如何动态分配上下文权重"
+    );
+    assert.equal(attn.recommended, true);
+    assert.equal(attn.suggestedMode, "weight_arcs");
+
+    const backprop = assessAnimationSuitability(
+      "反向传播与梯度下降",
+      "误差如何逐层回传并更新网络参数"
+    );
+    assert.equal(backprop.recommended, true);
+    assert.equal(backprop.suggestedMode, "flow_steps");
+
+    const plainFact = assessAnimationSuitability(
+      "合同法的适用范围",
+      "了解常见合同分类与基本定义"
+    );
+    assert.equal(plainFact.recommended, false);
+    assert.equal(plainFact.suggestedMode, null);
+  });
+
+  it("promotes animation for suitable concepts and allows explicit user override past cooldown", () => {
+    const autoPlan = buildCardDiversityPlan({
+      turns: [],
+      dampStage: "ANCHOR",
+      activeStrategy: "direct_explain",
+      isFrameworkOverview: true,
+      nodeTitle: "Self-Attention 注意力机制",
+      nodeSummary: "通过 Q/K/V 计算上下文相关性权重",
+    });
+    assert.equal(autoPlan.animationSuitability.recommended, true);
+    assert.ok(autoPlan.recommendedContent.includes("animation"));
+
+    const cooledPlan = buildCardDiversityPlan({
+      turns: [
+        { role: "TUTOR", blocksJson: [{ type: "animation" }, { type: "quiz" }] },
+      ],
+      dampStage: "MASTER",
+      activeStrategy: "direct_explain",
+      isFrameworkOverview: true,
+      nodeTitle: "Self-Attention 注意力机制",
+    });
+    assert.ok(cooledPlan.cooldownTypes.includes("animation"));
+
+    const overridePlan = buildCardDiversityPlan({
+      turns: [
+        { role: "TUTOR", blocksJson: [{ type: "animation" }, { type: "quiz" }] },
+      ],
+      dampStage: "MASTER",
+      activeStrategy: "direct_explain",
+      isFrameworkOverview: true,
+      nodeTitle: "Self-Attention 注意力机制",
+      learnerMessage: "这里比较抽象，请用分步交互动画直观演示一下它的运作过程。",
+    });
+    assert.equal(overridePlan.explicitAnimationRequested, true);
+    assert.ok(!overridePlan.cooldownTypes.includes("animation"));
+    assert.equal(overridePlan.recommendedContent[0], "animation");
   });
 });
