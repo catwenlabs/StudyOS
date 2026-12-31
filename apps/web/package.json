@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@catwenlabs/ui": "https://github.com/catwenlabs/ui/releases/download/v0.1.0/catwenlabs-ui-0.1.0.tgz",
     "@studyos/protocol": "workspace:*",
     "@tanstack/react-query": "^5.71.10",
     "@tanstack/react-router": "^1.114.27",

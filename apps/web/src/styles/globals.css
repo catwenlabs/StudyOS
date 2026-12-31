@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "@catwenlabs/ui/tailwind-v4.css";
+@import "@catwenlabs/ui/components.css";
 
 @custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
 
@@ -21,32 +23,44 @@
 
 :root {
   color-scheme: light;
-  --bg-page: #f8fafc;
-  --bg-card: #ffffff;
-  --bg-elevated: #f1f5f9;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --accent: #2563eb;
-  --accent-solid: #2563eb;
-  --accent-soft: #eff6ff;
-  --border-subtle: #e2e8f0;
-  --border-strong: #cbd5e1;
+  --bg-page: var(--surface-canvas);
+  --bg-card: var(--surface-card);
+  --bg-elevated: var(--surface-subtle);
+  --text-primary: var(--ink-primary);
+  --text-secondary: var(--ink-body);
+  --text-muted: var(--ink-secondary);
+  --accent: var(--brand-primary);
+  --accent-solid: var(--brand-primary);
+  --accent-soft: var(--surface-accent);
+  --border-strong: var(--border-input);
 }
 
 [data-mode="dark"] {
   color-scheme: dark;
-  --bg-page: #0b1220;
-  --bg-card: #141d2e;
-  --bg-elevated: #1e293b;
-  --text-primary: #f1f5f9;
-  --text-secondary: #a8b8cc;
-  --text-muted: #8b9bb4;
-  --accent: #60a5fa;
-  --accent-solid: #2f6feb;
-  --accent-soft: #172554;
-  --border-subtle: #263348;
-  --border-strong: #384862;
+  --surface-canvas: #020617;
+  --surface-card: #0f172a;
+  --surface-popover: #1e293b;
+  --surface-subtle: #1e293b;
+  --surface-accent: rgb(52 104 252 / 0.16);
+  --ink-primary: #f8fafc;
+  --ink-body: #cbd5e1;
+  --ink-secondary: #94a3b8;
+  --brand-primary: #3468fc;
+  --brand-hover: #5b90ff;
+  --accent-ink: #90b7ff;
+  --border-subtle: #1e293b;
+  --border-input: #334155;
+
+  --bg-page: var(--surface-canvas);
+  --bg-card: var(--surface-card);
+  --bg-elevated: var(--surface-subtle);
+  --text-primary: var(--ink-primary);
+  --text-secondary: var(--ink-body);
+  --text-muted: var(--ink-secondary);
+  --accent: var(--accent-ink);
+  --accent-solid: var(--brand-primary);
+  --accent-soft: var(--surface-accent);
+  --border-strong: var(--border-input);
 }
 
 @layer base {

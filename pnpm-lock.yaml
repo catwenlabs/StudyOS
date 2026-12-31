@@ -69,6 +69,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@catwenlabs/ui':
+        specifier: https://github.com/catwenlabs/ui/releases/download/v0.1.0/catwenlabs-ui-0.1.0.tgz
+        version: https://github.com/catwenlabs/ui/releases/download/v0.1.0/catwenlabs-ui-0.1.0.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@studyos/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -256,6 +259,13 @@ packages:
 
   '@braintree/sanitize-url@7.1.2':
     resolution: {integrity: sha512-jigsZK+sMF/cuiB7sERuo9V7N9jx+dhmHHnQyDSVdpZwVutaBu7WvNYqMDLSgFgfB30n452TP3vjDAvFC973mA==}
+
+  '@catwenlabs/ui@https://github.com/catwenlabs/ui/releases/download/v0.1.0/catwenlabs-ui-0.1.0.tgz':
+    resolution: {integrity: sha512-Z0m03rveMF8vwn+QxH6zagCG8/aUpkqqKKNLVIDaBJoyS4m4zwExdCz3HfE6Pxn13IC5netUlb+9UjUVcM74Fw==, tarball: https://github.com/catwenlabs/ui/releases/download/v0.1.0/catwenlabs-ui-0.1.0.tgz}
+    version: 0.1.0
+    peerDependencies:
+      react: '>=18.0.0'
+      react-dom: '>=18.0.0'
 
   '@chevrotain/cst-dts-gen@13.2.0':
     resolution: {integrity: sha512-bA9dvWlhAUcHkNwU+8w9yiUxJPlj/Lm3VqS7MD+NbIR/7LmpNLuK/AWNFdCo/T3SK5ND0/UHf3IJvl/Jn/i6yg==}
@@ -1328,6 +1338,10 @@ packages:
   classcat@5.0.5:
     resolution: {integrity: sha512-JhZUT7JFcQy/EzW605k/ktHtncoo9vnyW/2GspNYwFlN1C/WmjuV/xtS04e9SOkL2sTdw0VAZ2UGCcQ9lR6p6w==}
 
+  clsx@2.1.1:
+    resolution: {integrity: sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==}
+    engines: {node: '>=6'}
+
   combined-stream@1.0.8:
     resolution: {integrity: sha512-FQN4MRfuJeHf7cBbBMJFXhKSDq+2kAArBlmRBvcvFE5BB1HZKXtSFASDhdlz9zOYwxh8lDdnvmMOe/+5cdoEdg==}
     engines: {node: '>= 0.8'}
@@ -2035,6 +2049,11 @@ packages:
 
   lucide-react@0.483.0:
     resolution: {integrity: sha512-WldsY17Qb/T3VZdMnVQ9C3DDIP7h1ViDTHVdVGnLZcvHNg30zH/MTQ04RTORjexoGmpsXroiQXZ4QyR0kBy0FA==}
+    peerDependencies:
+      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
+
+  lucide-react@0.511.0:
+    resolution: {integrity: sha512-VK5a2ydJ7xm8GvBeKLS9mu1pVK6ucef9780JVUjw6bAjJL/QXnd4Y0p7SPeOUMC27YhzNCZvm5d/QX0Tp3rc0w==}
     peerDependencies:
       react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
@@ -2834,6 +2853,13 @@ snapshots:
   '@borewit/text-codec@0.2.3': {}
 
   '@braintree/sanitize-url@7.1.2': {}
+
+  '@catwenlabs/ui@https://github.com/catwenlabs/ui/releases/download/v0.1.0/catwenlabs-ui-0.1.0.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      clsx: 2.1.1
+      lucide-react: 0.511.0(react@19.3.1)
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   '@chevrotain/cst-dts-gen@13.2.0':
     dependencies:
@@ -3730,6 +3756,8 @@ snapshots:
 
   classcat@5.0.5: {}
 
+  clsx@2.1.1: {}
+
   combined-stream@1.0.8:
     dependencies:
       delayed-stream: 1.0.0
@@ -4474,6 +4502,10 @@ snapshots:
       yallist: 3.1.1
 
   lucide-react@0.483.0(react@19.3.1):
+    dependencies:
+      react: 19.3.1
+
+  lucide-react@0.511.0(react@19.3.1):
     dependencies:
       react: 19.3.1
 
