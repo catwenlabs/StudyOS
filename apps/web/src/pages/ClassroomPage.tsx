@@ -145,13 +145,14 @@ const ClassroomComposer = memo(function ClassroomComposer({
             onChange={(e) => setInput(e.target.value)}
             disabled={sending}
             placeholder="输入你的回答、推导过程或追问..."
-            className="min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--accent)] sm:px-4 sm:py-3"
+            className="input min-w-0 flex-1"
           />
           <button
             type="submit"
             disabled={sending || !input.trim()}
-            className="shrink-0 rounded-xl bg-[var(--accent-solid)] px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-40 sm:px-6 sm:py-3"
+            className="btn btn-primary shrink-0 sm:px-6"
           >
+            {sending && <span className="loading loading-spinner loading-xs" />}
             发送
           </button>
         </form>
@@ -940,8 +941,8 @@ export function ClassroomPage() {
           )}
 
           {error && (
-            <div className="rounded-xl bg-red-50 px-4 py-2.5 text-sm text-red-600 dark:bg-red-950/50 dark:text-red-300">
-              {error}
+            <div role="alert" className="alert alert-error alert-soft text-sm">
+              <span>{error}</span>
             </div>
           )}
 

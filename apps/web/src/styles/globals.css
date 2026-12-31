@@ -1,6 +1,7 @@
 @import "tailwindcss";
-@import "@catwenlabs/ui/tailwind-v4.css";
-@import "@catwenlabs/ui/components.css";
+@plugin "daisyui" {
+  themes: all;
+}
 
 @custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
 
@@ -21,35 +22,32 @@
   --text-3xl--line-height: 2.4rem;
 }
 
-:root {
-  color-scheme: light;
-  --bg-page: var(--surface-canvas);
-  --bg-card: var(--surface-card);
-  --bg-elevated: var(--surface-subtle);
-  --text-primary: var(--ink-primary);
-  --text-secondary: var(--ink-body);
-  --text-muted: var(--ink-secondary);
-  --accent: var(--brand-primary);
-  --accent-solid: var(--brand-primary);
-  --accent-soft: var(--surface-accent);
-  --border-strong: var(--border-input);
-}
+:root,
+[data-theme] {
+  /* Bridge legacy semantic tokens onto daisyUI v5 theme tokens */
+  --surface-canvas: var(--color-base-200);
+  --surface-card: var(--color-base-100);
+  --surface-popover: var(--color-base-100);
+  --surface-subtle: var(--color-base-300);
+  --surface-accent: color-mix(in oklab, var(--color-primary) 14%, transparent);
 
-[data-mode="dark"] {
-  color-scheme: dark;
-  --surface-canvas: #020617;
-  --surface-card: #0f172a;
-  --surface-popover: #1e293b;
-  --surface-subtle: #1e293b;
-  --surface-accent: rgb(52 104 252 / 0.16);
-  --ink-primary: #f8fafc;
-  --ink-body: #cbd5e1;
-  --ink-secondary: #94a3b8;
-  --brand-primary: #3468fc;
-  --brand-hover: #5b90ff;
-  --accent-ink: #90b7ff;
-  --border-subtle: #1e293b;
-  --border-input: #334155;
+  --ink-primary: var(--color-base-content);
+  --ink-body: color-mix(in oklab, var(--color-base-content) 78%, transparent);
+  --ink-secondary: color-mix(in oklab, var(--color-base-content) 58%, transparent);
+
+  --brand-primary: var(--color-primary);
+  --brand-hover: color-mix(in oklab, var(--color-primary) 88%, var(--color-base-content));
+  --accent-ink: var(--color-primary);
+
+  --border-subtle: color-mix(in oklab, var(--color-base-content) 14%, transparent);
+  --border-input: color-mix(in oklab, var(--color-base-content) 22%, transparent);
+
+  --color-background: var(--color-base-200);
+  --color-card: var(--color-base-100);
+  --color-foreground: var(--color-base-content);
+  --color-muted: var(--color-base-300);
+  --color-muted-foreground: var(--ink-secondary);
+  --color-border: var(--border-subtle);
 
   --bg-page: var(--surface-canvas);
   --bg-card: var(--surface-card);
@@ -95,15 +93,15 @@
       filter 150ms ease;
   }
 
-  button:not(:disabled):hover {
+  button:not(:disabled):not(.btn):hover {
     filter: brightness(0.96);
   }
 
-  [data-mode="dark"] button:not(:disabled):hover {
+  [data-mode="dark"] button:not(:disabled):not(.btn):hover {
     filter: brightness(1.1);
   }
 
-  button:not(:disabled):active {
+  button:not(:disabled):not(.btn):active {
     transform: scale(0.98);
   }
 
@@ -112,34 +110,34 @@
   }
 }
 
-/* React Flow dark mode refinements */
-[data-mode="dark"] .react-flow__controls {
+/* React Flow theme refinements */
+[data-theme] .react-flow__controls {
   border: 1px solid var(--border-subtle);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 2px 8px color-mix(in oklab, var(--color-base-content) 14%, transparent);
 }
 
-[data-mode="dark"] .react-flow__controls-button {
+[data-theme] .react-flow__controls-button {
   background-color: var(--bg-card);
   border-bottom-color: var(--border-subtle);
   color: var(--text-primary);
   fill: var(--text-primary);
 }
 
-[data-mode="dark"] .react-flow__controls-button:hover {
+[data-theme] .react-flow__controls-button:hover {
   background-color: var(--bg-elevated);
 }
 
-[data-mode="dark"] .react-flow__minimap {
+[data-theme] .react-flow__minimap {
   background-color: var(--bg-card);
   border: 1px solid var(--border-subtle);
 }
 
-[data-mode="dark"] .react-flow__attribution {
-  background-color: rgba(20, 29, 46, 0.8);
+[data-theme] .react-flow__attribution {
+  background-color: color-mix(in oklab, var(--bg-card) 85%, transparent);
   color: var(--text-muted);
 }
 
-[data-mode="dark"] .react-flow__attribution a {
+[data-theme] .react-flow__attribution a {
   color: var(--text-secondary);
 }
 

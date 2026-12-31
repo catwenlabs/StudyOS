@@ -11,19 +11,35 @@
     <script>
       (function () {
         try {
-          var mode = localStorage.getItem("studyos_theme_mode");
-          if (mode !== "light" && mode !== "dark" && mode !== "system") {
-            mode = "system";
+          var themes = [
+            "light","dark","cupcake","bumblebee","emerald","corporate",
+            "synthwave","retro","cyberpunk","valentine","halloween","garden",
+            "forest","aqua","lofi","pastel","fantasy","wireframe","black",
+            "luxury","dracula","cmyk","autumn","business","acid","lemonade",
+            "night","coffee","winter","dim","nord","sunset","caramellatte",
+            "abyss","silk"
+          ];
+          var darkThemes = [
+            "dark","synthwave","halloween","forest","aqua","black","luxury",
+            "dracula","business","night","coffee","dim","sunset","abyss"
+          ];
+          var stored = localStorage.getItem("studyos_theme");
+          if (!stored || themes.indexOf(stored) === -1) {
+            var legacy = localStorage.getItem("studyos_theme_mode");
+            if (legacy === "light" || legacy === "dark") {
+              stored = legacy;
+            } else {
+              var prefersDark =
+                window.matchMedia &&
+                window.matchMedia("(prefers-color-scheme: dark)").matches;
+              stored = prefersDark ? "dark" : "light";
+            }
           }
-          var dark =
-            mode === "dark" ||
-            (mode === "system" &&
-              window.matchMedia &&
-              window.matchMedia("(prefers-color-scheme: dark)").matches);
-          var resolved = dark ? "dark" : "light";
+          var mode = darkThemes.indexOf(stored) !== -1 ? "dark" : "light";
           var root = document.documentElement;
-          root.dataset.mode = resolved;
-          root.style.colorScheme = resolved;
+          root.setAttribute("data-theme", stored);
+          root.setAttribute("data-mode", mode);
+          root.style.colorScheme = mode;
         } catch (e) {}
       })();
     </script>

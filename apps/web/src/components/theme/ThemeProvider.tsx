@@ -7,112 +7,68 @@ import {
   useState,
 } from "react";
 import {
-  applyThemeMode,
-  DARK_MEDIA_QUERY,
-  getStoredThemeMode,
-  isThemeMode,
-  readDomTheme,
-  saveThemeMode,
+  applyTheme,
+  getStoredTheme,
+  isDaisyTheme,
+  isDarkTheme,
+  readDomColorMode,
+  saveTheme,
   THEME_STORAGE_KEY,
-  type ResolvedTheme,
-  type ThemeMode,
+  type DaisyTheme,
+  type ResolvedColorMode,
 } from "@/lib/theme";
 
 interface ThemeContextValue {
-  mode: ThemeMode;
-  resolvedTheme: ResolvedTheme;
+  theme: DaisyTheme;
+  colorMode: ResolvedColorMode;
+  isDark: boolean;
   mounted: boolean;
-  setMode: (mode: ThemeMode) => void;
-  cycleMode: () => void;
+  setTheme: (theme: DaisyTheme) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-const MODE_ORDER: ThemeMode[] = ["light", "dark", "system"];
-
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  // Always start with deterministic SSR-safe defaults to prevent hydration mismatch.
-  const [mode, setModeState] = useState<ThemeMode>("system");
-  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>("light");
+  const [theme, setThemeState] = useState<DaisyTheme>("light");
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    const initialMode = getStoredThemeMode();
-    const initialResolved = applyThemeMode(initialMode);
-    setModeState(initialMode);
-    setResolvedTheme(initialResolved);
+    const initial = getStoredTheme();
+    applyTheme(initial);
+    setThemeState(initial);
     setMounted(true);
-
-    const mediaQuery =
-      typeof window.matchMedia === "function"
-        ? window.matchMedia(DARK_MEDIA_QUERY)
-        : null;
-
-    const handleMediaChange = () => {
-      const currentMode = getStoredThemeMode();
-      if (currentMode === "system") {
-        const nextResolved = applyThemeMode("system");
-        setResolvedTheme(nextResolved);
-      }
-    };
 
     const handleStorage = (event: StorageEvent) => {
       if (event.key !== THEME_STORAGE_KEY) return;
-      const nextMode: ThemeMode = isThemeMode(event.newValue)
-        ? event.newValue
-        : "system";
-      const nextResolved = applyThemeMode(nextMode);
-      setModeState(nextMode);
-      setResolvedTheme(nextResolved);
+      const next = isDaisyTheme(event.newValue) ? event.newValue : getStoredTheme();
+      applyTheme(next);
+      setThemeState(next);
     };
 
-    if (mediaQuery) {
-      if (typeof mediaQuery.addEventListener === "function") {
-        mediaQuery.addEventListener("change", handleMediaChange);
-      } else if (typeof mediaQuery.addListener === "function") {
-        mediaQuery.addListener(handleMediaChange);
-      }
-    }
     window.addEventListener("storage", handleStorage);
-
     return () => {
-      if (mediaQuery) {
-        if (typeof mediaQuery.removeEventListener === "function") {
-          mediaQuery.removeEventListener("change", handleMediaChange);
-        } else if (typeof mediaQuery.removeListener === "function") {
-          mediaQuery.removeListener(handleMediaChange);
-        }
-      }
       window.removeEventListener("storage", handleStorage);
     };
   }, []);
 
-  const setMode = useCallback((nextMode: ThemeMode) => {
-    saveThemeMode(nextMode);
-    const nextResolved = applyThemeMode(nextMode);
-    setModeState(nextMode);
-    setResolvedTheme(nextResolved);
+  const setTheme = useCallback((nextTheme: DaisyTheme) => {
+    saveTheme(nextTheme);
+    applyTheme(nextTheme);
+    setThemeState(nextTheme);
   }, []);
 
-  const cycleMode = useCallback(() => {
-    setModeState((prev) => {
-      const next = MODE_ORDER[(MODE_ORDER.indexOf(prev) + 1) % MODE_ORDER.length];
-      saveThemeMode(next);
-      const nextResolved = applyThemeMode(next);
-      setResolvedTheme(nextResolved);
-      return next;
-    });
-  }, []);
+  const isDark = isDarkTheme(theme);
+  const colorMode: ResolvedColorMode = isDark ? "dark" : "light";
 
   const value = useMemo<ThemeContextValue>(
     () => ({
-      mode,
-      resolvedTheme,
+      theme,
+      colorMode,
+      isDark,
       mounted,
-      setMode,
-      cycleMode,
+      setTheme,
     }),
-    [mode, resolvedTheme, mounted, setMode, cycleMode]
+    [theme, colorMode, isDark, mounted, setTheme]
   );
 
   return (
@@ -129,20 +85,20 @@ export function useTheme(): ThemeContextValue {
 }
 
 /**
- * Runtime observer on <html data-mode> for visualization libraries
+ * Runtime observer on <html data-mode / data-theme> for visualization libraries
  * (ECharts, React Flow, Mermaid) so they always stay in sync with DOM state.
  */
 export function useIsDarkMode(): boolean {
   const [isDark, setIsDark] = useState(false);
 
   useEffect(() => {
-    const sync = () => setIsDark(readDomTheme() === "dark");
+    const sync = () => setIsDark(readDomColorMode() === "dark");
     sync();
 
     const observer = new MutationObserver(sync);
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-mode"],
+      attributeFilter: ["data-mode", "data-theme"],
     });
     return () => observer.disconnect();
   }, []);

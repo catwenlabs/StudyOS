@@ -20,7 +20,7 @@ import {
   todayReviewsQueryOptions,
   topicRecommendationsQueryOptions,
 } from "@/lib/queryClient";
-import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { ThemePicker } from "@/components/theme/ThemeToggle";
 
 const STAGE_TEXT: Record<string, string> = {
   DIAGNOSE: "摸底了解",
@@ -396,63 +396,64 @@ export function HomePage() {
 
   if (!activeProfile || !account) {
     return (
-      <main className="flex min-h-screen items-center justify-center text-sm text-[var(--text-secondary)]">
-        正在进入 StudyOS...
+      <main className="flex min-h-screen items-center justify-center gap-2 text-sm text-base-content/70">
+        <span className="loading loading-spinner loading-sm text-primary" />
+        <span>正在进入 StudyOS...</span>
       </main>
     );
   }
 
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-30 h-14 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/95 backdrop-blur">
+    <div className="min-h-screen bg-base-200 text-base-content">
+      <header className="sticky top-0 z-30 h-14 border-b border-base-300 bg-base-100/95 backdrop-blur">
         <div className="mx-auto flex h-full max-w-6xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-2.5">
             <Link
               to="/"
-              className="text-lg font-bold tracking-tight text-[var(--accent)] transition hover:opacity-80"
+              className="text-lg font-bold tracking-tight text-primary transition hover:opacity-80"
             >
               StudyOS
             </Link>
           </div>
 
           {/* Desktop Nav */}
-          <nav className="hidden items-center gap-3 text-sm md:flex">
+          <nav className="hidden items-center gap-2 text-sm md:flex">
             <Link
               to="/habits"
-              className="rounded-lg px-2.5 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
+              className="btn btn-ghost btn-sm font-normal text-base-content/80"
             >
               学习画像
             </Link>
             <Link
               to="/reports/$profileId"
               params={{ profileId: activeProfile.id }}
-              className="rounded-lg px-2.5 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
+              className="btn btn-ghost btn-sm font-normal text-base-content/80"
             >
               学习报告
             </Link>
             <Link
               to="/settings"
-              className="rounded-lg px-2.5 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
+              className="btn btn-ghost btn-sm font-normal text-base-content/80"
             >
               模型设置
             </Link>
-            <span className="text-xs text-[var(--text-secondary)]">
+            <span className="badge badge-ghost badge-sm text-xs">
               配额 {account.todayLlmCalls}/{account.dailyLlmQuota}
             </span>
-            <ThemeToggle />
+            <ThemePicker />
             <Link
               to="/profiles"
-              className="flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-1.5 font-medium transition hover:border-[var(--accent)]"
+              className="btn btn-ghost btn-sm rounded-full border border-base-300 bg-base-200/70 gap-1.5 font-medium"
             >
               <span>{activeProfile.avatar}</span>
               <span>{activeProfile.name}</span>
-              <span className="text-xs text-[var(--text-secondary)]">
+              <span className="text-xs opacity-70">
                 ({profiles.length})
               </span>
             </Link>
             <button
               onClick={onLogout}
-              className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              className="btn btn-ghost btn-xs text-base-content/70 hover:text-error"
             >
               退出
             </button>
@@ -460,10 +461,10 @@ export function HomePage() {
 
           {/* Mobile Right Controls */}
           <div className="flex items-center gap-2 md:hidden">
-            <ThemeToggle variant="cycle" />
+            <ThemePicker variant="compact" />
             <Link
               to="/profiles"
-              className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-page)] px-2.5 py-1 text-xs font-medium"
+              className="btn btn-ghost btn-xs rounded-full border border-base-300 bg-base-200/70 gap-1 font-medium"
             >
               <span>{activeProfile.avatar}</span>
               <span className="max-w-[72px] truncate">{activeProfile.name}</span>
@@ -472,7 +473,7 @@ export function HomePage() {
               type="button"
               aria-label="展开菜单"
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] px-2.5 py-1.5 text-sm font-medium text-[var(--text-primary)]"
+              className="btn btn-ghost btn-sm border border-base-300"
             >
               {mobileMenuOpen ? "✕" : "☰"}
             </button>
@@ -481,12 +482,12 @@ export function HomePage() {
 
         {/* Mobile Dropdown Menu */}
         {mobileMenuOpen && (
-          <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-3 md:hidden">
+          <div className="border-t border-base-300 bg-base-100 px-4 py-3 shadow-md md:hidden">
             <div className="grid grid-cols-3 gap-2 text-center text-xs font-medium">
               <Link
                 to="/habits"
                 onClick={() => setMobileMenuOpen(false)}
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] py-2.5 text-[var(--text-primary)]"
+                className="btn btn-sm btn-ghost border border-base-300 bg-base-200/60"
               >
                 学习画像
               </Link>
@@ -494,30 +495,30 @@ export function HomePage() {
                 to="/reports/$profileId"
                 params={{ profileId: activeProfile.id }}
                 onClick={() => setMobileMenuOpen(false)}
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] py-2.5 text-[var(--text-primary)]"
+                className="btn btn-sm btn-ghost border border-base-300 bg-base-200/60"
               >
                 学习报告
               </Link>
               <Link
                 to="/settings"
                 onClick={() => setMobileMenuOpen(false)}
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] py-2.5 text-[var(--text-primary)]"
+                className="btn btn-sm btn-ghost border border-base-300 bg-base-200/60"
               >
                 模型设置
               </Link>
             </div>
-            <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
-              <span className="text-xs text-[var(--text-secondary)]">外观主题</span>
-              <ThemeToggle showLabels />
+            <div className="mt-3 flex items-center justify-between gap-2 border-t border-base-300 pt-3">
+              <span className="text-xs text-base-content/70">外观主题</span>
+              <ThemePicker showLabels />
             </div>
-            <div className="mt-3 flex items-center justify-between text-xs text-[var(--text-secondary)]">
+            <div className="mt-3 flex items-center justify-between text-xs text-base-content/70">
               <span>
                 今日 AI 配额：{account.todayLlmCalls}/{account.dailyLlmQuota}
               </span>
               <button
                 type="button"
                 onClick={onLogout}
-                className="font-medium text-red-600 dark:text-red-400"
+                className="btn btn-ghost btn-xs text-error"
               >
                 退出登录
               </button>
@@ -528,54 +529,59 @@ export function HomePage() {
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:space-y-8 sm:px-6 sm:py-8">
         {/* Quick Goal Creator */}
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-xs sm:p-8">
-          <h1 className="text-2xl font-semibold">
-            {activeProfile.name}，今天想学哪个领域？
-          </h1>
-          <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-            输入任何想了解的行业、学科或热门知识点，AI 导师会为你规划系统课程并带学，细节可随时按章节展开。
-          </p>
-
-          <form onSubmit={onCreateGoal} className="mt-5 grid gap-3 sm:grid-cols-12">
-            <input
-              type="text"
-              required
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              onKeyDown={(e) => {
-                if (
-                  e.key === "Tab" &&
-                  !newTitle.trim() &&
-                  currentRecommendedTopic
-                ) {
-                  e.preventDefault();
-                  setNewTitle(currentRecommendedTopic);
-                }
-              }}
-              placeholder={dynamicPlaceholder}
-              className="w-full min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-4 py-3 text-sm outline-none focus:border-[var(--accent)] sm:col-span-5"
-            />
-            <input
-              type="text"
-              value={newObjective}
-              onChange={(e) => setNewObjective(e.target.value)}
-              placeholder="希望达到什么程度？（可选）"
-              className="w-full min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-4 py-3 text-sm outline-none focus:border-[var(--accent)] sm:col-span-5"
-            />
-            <button
-              type="submit"
-              disabled={creatingGoal}
-              className="rounded-xl bg-[var(--accent-solid)] px-4 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50 sm:col-span-2"
-            >
-              {creatingGoal ? "正在备课..." : "开始学习"}
-            </button>
-          </form>
-
-          {error && (
-            <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950/50 dark:text-red-300">
-              {error}
+        <section className="card border border-base-300 bg-base-100 shadow-xs">
+          <div className="card-body p-4 sm:p-8">
+            <h1 className="text-2xl font-semibold">
+              {activeProfile.name}，今天想学哪个领域？
+            </h1>
+            <p className="mt-1 text-sm text-base-content/70">
+              输入任何想了解的行业、学科或热门知识点，AI 导师会为你规划系统课程并带学，细节可随时按章节展开。
             </p>
-          )}
+
+            <form onSubmit={onCreateGoal} className="mt-4 grid gap-3 sm:grid-cols-12">
+              <input
+                type="text"
+                required
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === "Tab" &&
+                    !newTitle.trim() &&
+                    currentRecommendedTopic
+                  ) {
+                    e.preventDefault();
+                    setNewTitle(currentRecommendedTopic);
+                  }
+                }}
+                placeholder={dynamicPlaceholder}
+                className="input w-full min-w-0 sm:col-span-5"
+              />
+              <input
+                type="text"
+                value={newObjective}
+                onChange={(e) => setNewObjective(e.target.value)}
+                placeholder="希望达到什么程度？（可选）"
+                className="input w-full min-w-0 sm:col-span-5"
+              />
+              <button
+                type="submit"
+                disabled={creatingGoal}
+                className="btn btn-primary sm:col-span-2"
+              >
+                {creatingGoal && (
+                  <span className="loading loading-spinner loading-xs" />
+                )}
+                {creatingGoal ? "正在备课..." : "开始学习"}
+              </button>
+            </form>
+
+            {error && (
+              <div role="alert" className="alert alert-error alert-soft mt-3 text-sm">
+                <span>{error}</span>
+              </div>
+            )}
+          </div>
         </section>
 
         {/* Continue Learning & Today's Reviews (Unified Tabbed Workbench) */}
@@ -757,7 +763,7 @@ export function HomePage() {
                     setGoalSort(nextSort);
                     window.localStorage.setItem(GOAL_SORT_STORAGE_KEY, nextSort);
                   }}
-                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1.5 text-[var(--text-primary)]"
+                  className="select select-xs"
                 >
                   <option value="recent">最近学习</option>
                   <option value="created">创建时间</option>
@@ -951,12 +957,12 @@ export function HomePage() {
                   onChange={(e) => setDiagInput(e.target.value)}
                   disabled={diagLoading}
                   placeholder="可以直接点上面选项，或随便聊聊你的基础..."
-                  className="min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3.5 py-2 text-sm outline-none focus:border-[var(--accent)]"
+                  className="input input-sm min-w-0 flex-1"
                 />
                 <button
                   type="submit"
                   disabled={diagLoading || !diagInput.trim()}
-                  className="shrink-0 rounded-xl bg-[var(--accent-solid)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40"
+                  className="btn btn-primary btn-sm shrink-0"
                 >
                   发送
                 </button>

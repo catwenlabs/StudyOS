@@ -16,8 +16,9 @@ export function ProfileReportPage() {
 
   if (!report) {
     return (
-      <main className="flex min-h-[calc(100vh-3.5rem)] items-center justify-center text-sm text-[var(--text-secondary)]">
-        正在加载学习报告...
+      <main className="flex min-h-[calc(100vh-3.5rem)] items-center justify-center gap-2 text-sm text-base-content/70">
+        <span className="loading loading-spinner loading-sm text-primary" />
+        <span>正在加载学习报告...</span>
       </main>
     );
   }
@@ -41,22 +42,24 @@ export function ProfileReportPage() {
 
       {/* Habit Summary */}
       {report.habitProfile && (
-        <section className="mb-6 rounded-2xl border border-blue-200 bg-blue-50/50 p-6 dark:border-blue-900/60 dark:bg-blue-950/35">
-          <h2 className="text-sm font-semibold text-blue-900 dark:text-blue-200">
-            AI 沉淀的学习习性画像
-          </h2>
-          <p className="mt-2 text-sm text-[var(--text-primary)]">
-            {report.habitProfile.summaryForUser}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {(report.habitProfile.interestAnchorsJson ?? []).map((tag) => (
-              <span
-                key={tag}
-                className="rounded-full bg-[var(--bg-card)] px-3 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300"
-              >
-                兴趣锚点：{tag}
-              </span>
-            ))}
+        <section className="card mb-6 border border-info/30 bg-info/10">
+          <div className="card-body p-6">
+            <h2 className="text-sm font-semibold text-info">
+              AI 沉淀的学习习性画像
+            </h2>
+            <p className="mt-1 text-sm text-base-content">
+              {report.habitProfile.summaryForUser}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {(report.habitProfile.interestAnchorsJson ?? []).map((tag) => (
+                <span
+                  key={tag}
+                  className="badge badge-success badge-soft font-medium"
+                >
+                  兴趣锚点：{tag}
+                </span>
+              ))}
+            </div>
           </div>
         </section>
       )}

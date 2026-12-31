@@ -170,220 +170,229 @@ export function HabitsPage() {
   return (
     <main className="mx-auto max-w-4xl px-6 py-8">
       <div className="mb-6">
-        <h1 className="text-2xl font-semibold text-[var(--text-primary)]">
+        <h1 className="text-2xl font-semibold text-base-content">
           AI 眼中的学习画像
         </h1>
-        <p className="mt-1 text-sm text-[var(--text-secondary)]">
+        <p className="mt-1 text-sm text-base-content/70">
           每次微课堂结算后自动增量沉淀，你也可以手动微调并锁定偏好。
         </p>
       </div>
 
       <div className="space-y-6">
-        <section className="rounded-2xl border border-blue-200 bg-blue-50/50 p-6 dark:border-blue-900/60 dark:bg-blue-950/35">
-          <p className="text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
-            AI 总结
-          </p>
-          <p className="mt-2 text-base leading-relaxed text-[var(--text-primary)]">
-            {habit.summaryForUser}
-          </p>
-          {habit.commonPitfalls.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-2">
-              {habit.commonPitfalls.map((p) => (
-                <span
-                  key={p}
-                  className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+        <section className="card border border-info/30 bg-info/10">
+          <div className="card-body p-6">
+            <p className="text-xs font-semibold uppercase tracking-wide text-info">
+              AI 总结
+            </p>
+            <p className="mt-1 text-base leading-relaxed text-base-content">
+              {habit.summaryForUser}
+            </p>
+            {habit.commonPitfalls.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {habit.commonPitfalls.map((p) => (
+                  <span
+                    key={p}
+                    className="badge badge-warning badge-soft font-medium"
+                  >
+                    常见卡点：{p}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section className="card border border-base-300 bg-base-100 shadow-xs">
+          <div className="card-body p-6">
+            <h2 className="text-base font-semibold text-base-content">
+              个人身份与背景（让课程案例贴近你的日常）
+            </h2>
+            <p className="mt-1 text-xs text-base-content/70">
+              留空也没关系；如果未填写，AI 会在首次建课摸底时顺手向你了解。
+            </p>
+
+            <div className="mt-3 flex flex-wrap gap-2">
+              {IDENTITY_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setIdentity(preset)}
+                  className={`btn btn-xs rounded-full ${
+                    identity === preset
+                      ? "btn-primary btn-soft"
+                      : "btn-ghost border border-base-300"
+                  }`}
                 >
-                  常见卡点：{p}
+                  {preset}
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <fieldset className="fieldset">
+                <label className="label text-sm font-medium text-base-content">
+                  身份 / 职业或专业
+                </label>
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={identity}
+                  onChange={(e) => setIdentity(e.target.value)}
+                  placeholder="例如：前端工程师 / 大三金融专业 / 咖啡店主"
+                  className="input w-full"
+                />
+              </fieldset>
+
+              <fieldset className="fieldset">
+                <label className="label text-sm font-medium text-base-content">
+                  一句话背景补充（选填）
+                </label>
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={backgroundBio}
+                  onChange={(e) => setBackgroundBio(e.target.value)}
+                  placeholder="例如：平时做 B 端 SaaS，数学基础一般"
+                  className="input w-full"
+                />
+              </fieldset>
+            </div>
+          </div>
+        </section>
+
+        <section className="card border border-base-300 bg-base-100 shadow-xs">
+          <div className="card-body p-6">
+            <h2 className="text-base font-semibold text-base-content">
+              个人兴趣类比锚点（打比方时优先使用，最多 8 个）
+            </h2>
+            <p className="mt-1 text-xs text-base-content/70">
+              例如：篮球、游戏、咖啡店、软件架构、投资等（AI 打比方时会优先用你熟悉的领域）。
+            </p>
+
+            <div className="mt-3 flex flex-wrap gap-2">
+              {interests.map((tag) => (
+                <span
+                  key={tag}
+                  className="badge badge-success badge-soft gap-1.5 font-medium"
+                >
+                  {tag}
+                  <button
+                    type="button"
+                    onClick={() => setInterests((prev) => prev.filter((x) => x !== tag))}
+                    className="opacity-70 hover:opacity-100"
+                  >
+                    ×
+                  </button>
                 </span>
               ))}
             </div>
-          )}
-        </section>
 
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs">
-          <h2 className="text-base font-semibold text-[var(--text-primary)]">
-            个人身份与背景（让课程案例贴近你的日常）
-          </h2>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            留空也没关系；如果未填写，AI 会在首次建课摸底时顺手向你了解。
-          </p>
-
-          <div className="mt-4 flex flex-wrap gap-2">
-            {IDENTITY_PRESETS.map((preset) => (
+            <div className="mt-3 flex gap-2">
+              <input
+                type="text"
+                maxLength={24}
+                value={newInterest}
+                onChange={(e) => setNewInterest(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addInterest();
+                  }
+                }}
+                placeholder="输入兴趣标签后回车"
+                className="input flex-1"
+              />
               <button
-                key={preset}
                 type="button"
-                onClick={() => setIdentity(preset)}
-                className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
-                  identity === preset
-                    ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                    : "border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
-                }`}
+                onClick={addInterest}
+                className="btn btn-outline border-base-300"
               >
-                {preset}
+                添加
               </button>
-            ))}
-          </div>
-
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-[var(--text-primary)]">
-                身份 / 职业或专业
-              </label>
-              <input
-                type="text"
-                maxLength={60}
-                value={identity}
-                onChange={(e) => setIdentity(e.target.value)}
-                placeholder="例如：前端工程师 / 大三金融专业 / 咖啡店主"
-                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-[var(--text-primary)]">
-                一句话背景补充（选填）
-              </label>
-              <input
-                type="text"
-                maxLength={200}
-                value={backgroundBio}
-                onChange={(e) => setBackgroundBio(e.target.value)}
-                placeholder="例如：平时做 B 端 SaaS，数学基础一般"
-                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-              />
             </div>
           </div>
         </section>
 
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs">
-          <h2 className="text-base font-semibold text-[var(--text-primary)]">
-            个人兴趣类比锚点（打比方时优先使用，最多 8 个）
-          </h2>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            例如：篮球、游戏、咖啡店、软件架构、投资等（AI 打比方时会优先用你熟悉的领域）。
-          </p>
-
-          <div className="mt-4 flex flex-wrap gap-2">
-            {interests.map((tag) => (
-              <span
-                key={tag}
-                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-              >
-                {tag}
-                <button
-                  type="button"
-                  onClick={() => setInterests((prev) => prev.filter((x) => x !== tag))}
-                  className="text-emerald-600 hover:text-emerald-950 dark:text-emerald-400 dark:hover:text-emerald-200"
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-
-          <div className="mt-3 flex gap-2">
-            <input
-              type="text"
-              maxLength={24}
-              value={newInterest}
-              onChange={(e) => setNewInterest(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  addInterest();
-                }
-              }}
-              placeholder="输入兴趣标签后回车"
-              className="flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-            />
-            <button
-              type="button"
-              onClick={addInterest}
-              className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-            >
-              添加
-            </button>
-          </div>
-        </section>
-
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 shadow-xs">
-          <h2 className="text-base font-semibold text-[var(--text-primary)]">
-            高接受度教学方法（最多选 5 个）
-          </h2>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {EDITABLE_STRATEGIES.map((s) => {
-              const active = strategies.includes(s);
-              return (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => toggleStrategy(s)}
-                  className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
-                    active
-                      ? "border-[var(--accent-solid)] bg-[var(--accent-solid)] text-white"
-                      : "border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  {STRATEGY_NAMES[s]}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="mt-6 grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-[var(--text-primary)]">
-                讲解节奏与篇幅偏好
-              </label>
-              <select
-                value={pace}
-                onChange={(e) => setPace(e.target.value as PacePreference)}
-                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-              >
-                <option value="CONCISE">精炼快节奏（小步快跑）</option>
-                <option value="BALANCED">均衡适中</option>
-                <option value="DETAILED">详尽透彻（讲透细节）</option>
-              </select>
+        <section className="card border border-base-300 bg-base-100 shadow-xs">
+          <div className="card-body p-6">
+            <h2 className="text-base font-semibold text-base-content">
+              高接受度教学方法（最多选 5 个）
+            </h2>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {EDITABLE_STRATEGIES.map((s) => {
+                const active = strategies.includes(s);
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => toggleStrategy(s)}
+                    className={`btn btn-sm rounded-full ${
+                      active
+                        ? "btn-primary"
+                        : "btn-ghost border border-base-300"
+                    }`}
+                  >
+                    {STRATEGY_NAMES[s]}
+                  </button>
+                );
+              })}
             </div>
 
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-[var(--text-primary)]">
-                导师反馈语气
-              </label>
-              <select
-                value={feedback}
-                onChange={(e) => setFeedback(e.target.value as FeedbackStyle)}
-                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-              >
-                <option value="ENCOURAGING">温和鼓励型</option>
-                <option value="DIRECT">直击痛点型（直接指错）</option>
-                <option value="PLAYFUL">轻松幽默型</option>
-              </select>
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <fieldset className="fieldset">
+                <label className="label text-sm font-medium text-base-content">
+                  讲解节奏与篇幅偏好
+                </label>
+                <select
+                  value={pace}
+                  onChange={(e) => setPace(e.target.value as PacePreference)}
+                  className="select w-full"
+                >
+                  <option value="CONCISE">精炼快节奏（小步快跑）</option>
+                  <option value="BALANCED">均衡适中</option>
+                  <option value="DETAILED">详尽透彻（讲透细节）</option>
+                </select>
+              </fieldset>
+
+              <fieldset className="fieldset">
+                <label className="label text-sm font-medium text-base-content">
+                  导师反馈语气
+                </label>
+                <select
+                  value={feedback}
+                  onChange={(e) => setFeedback(e.target.value as FeedbackStyle)}
+                  className="select w-full"
+                >
+                  <option value="ENCOURAGING">温和鼓励型</option>
+                  <option value="DIRECT">直击痛点型（直接指错）</option>
+                  <option value="PLAYFUL">轻松幽默型</option>
+                </select>
+              </fieldset>
             </div>
-          </div>
 
-          {errorMsg && (
-            <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/50 dark:text-red-300">
-              {errorMsg}
-            </p>
-          )}
+            {errorMsg && (
+              <div role="alert" className="alert alert-error alert-soft mt-4 text-xs">
+                <span>{errorMsg}</span>
+              </div>
+            )}
 
-          {savedMsg && (
-            <p className="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-              {savedMsg}
-            </p>
-          )}
+            {savedMsg && (
+              <div role="alert" className="alert alert-success alert-soft mt-4 text-xs">
+                <span>{savedMsg}</span>
+              </div>
+            )}
 
-          <div className="mt-5 flex justify-end">
-            <button
-              type="button"
-              onClick={onSave}
-              disabled={saving}
-              className="rounded-xl bg-[var(--accent-solid)] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
-            >
-              {saving ? "保存中..." : "保存偏好设置"}
-            </button>
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={onSave}
+                disabled={saving}
+                className="btn btn-primary"
+              >
+                {saving && <span className="loading loading-spinner loading-xs" />}
+                {saving ? "保存中..." : "保存偏好设置"}
+              </button>
+            </div>
           </div>
         </section>
       </div>

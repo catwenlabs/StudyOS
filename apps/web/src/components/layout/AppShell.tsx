@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { ThemePicker } from "@/components/theme/ThemeToggle";
 
 const EXCLUDED_PATHS = new Set(["/", "/login", "/register"]);
 
@@ -29,26 +29,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const sectionLabel = getSectionLabel(pathname);
 
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-30 h-14 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/95 backdrop-blur">
+    <div className="min-h-screen bg-base-200 text-base-content">
+      <header className="sticky top-0 z-30 h-14 border-b border-base-300 bg-base-100/95 backdrop-blur">
         <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
             <Link
               to="/"
               title="返回首页"
-              className="shrink-0 text-lg font-bold tracking-tight text-[var(--accent)] transition hover:opacity-80"
+              className="shrink-0 text-lg font-bold tracking-tight text-primary transition hover:opacity-80"
             >
               StudyOS
             </Link>
             {sectionLabel && (
               <>
                 <span
-                  className="shrink-0 text-[var(--border-strong)]"
+                  className="shrink-0 opacity-40"
                   aria-hidden="true"
                 >
                   /
                 </span>
-                <span className="truncate text-sm font-medium text-[var(--text-secondary)]">
+                <span className="truncate text-sm font-medium text-base-content/75">
                   {sectionLabel}
                 </span>
               </>
@@ -67,10 +67,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Link
                     key={item.to}
                     to={item.to}
-                    className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                    className={`btn btn-sm ${
                       isActive
-                        ? "bg-[var(--accent-soft)] text-[var(--accent)]"
-                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-page)] hover:text-[var(--text-primary)]"
+                        ? "btn-primary btn-soft"
+                        : "btn-ghost text-base-content/80"
                     }`}
                   >
                     {item.label}
@@ -78,8 +78,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 );
               })}
             </nav>
-            <ThemeToggle variant="cycle" className="md:hidden" />
-            <ThemeToggle className="hidden md:inline-flex" />
+            <ThemePicker variant="compact" className="md:hidden" />
+            <ThemePicker className="hidden md:inline-block" />
           </div>
         </div>
       </header>
