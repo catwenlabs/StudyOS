@@ -6,6 +6,10 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <title>StudyOS — 自适应 AI 私人导师</title>
     <meta name="description" content="自适应 AI 私人导师与交互式学习图谱平台" />
     <script>
@@ -40,6 +44,19 @@
           root.setAttribute("data-theme", stored);
           root.setAttribute("data-mode", mode);
           root.style.colorScheme = mode;
+          var metaThemeColor = document.querySelector('meta[name="theme-color"]');
+          if (metaThemeColor) {
+            var cachedColor = localStorage.getItem("studyos_theme_color");
+            var cachedTheme = localStorage.getItem("studyos_theme_color_for");
+            metaThemeColor.setAttribute(
+              "content",
+              cachedColor && cachedTheme === stored
+                ? cachedColor
+                : mode === "dark"
+                  ? "#1d232a"
+                  : "#ffffff"
+            );
+          }
         } catch (e) {}
       })();
     </script>

@@ -67,6 +67,7 @@
     overflow-x: clip;
     touch-action: manipulation;
     -webkit-text-size-adjust: 100%;
+    background-color: var(--bg-page);
   }
 
   body {

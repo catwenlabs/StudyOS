@@ -405,8 +405,8 @@ export function HomePage() {
 
   return (
     <div className="min-h-screen bg-base-200 text-base-content">
-      <header className="sticky top-0 z-30 h-14 border-b border-base-300 bg-base-100/95 backdrop-blur">
-        <div className="mx-auto flex h-full max-w-6xl items-center justify-between px-4 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-base-300 bg-base-100/95 pt-[env(safe-area-inset-top)] backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-2.5">
             <Link
               to="/"

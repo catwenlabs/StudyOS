@@ -625,7 +625,7 @@ export function ClassroomPage() {
   return (
     <div className="flex min-h-[calc(100vh-3.5rem)] flex-col">
       {/* Top Classroom Bar */}
-      <header className="sticky top-14 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/95 backdrop-blur">
+      <header className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Link
